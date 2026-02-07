@@ -1,0 +1,90 @@
+{
+  "project_info": {
+    "project_number": "853905994415",
+    "project_id": "yardimci-6huwu3",
+    "storage_bucket": "yardimci-6huwu3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:853905994415:android:f8625d94749a7ce6749a5a",
+        "android_client_info": {
+          "package_name": "com.example.yardimsever.yardimsever"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "853905994415-p3q1dnivi08cpm0gkk91vacbhmkec889.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDfS8T-iUjV35eKpu9vDGZIeaIQS3E4uUI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "853905994415-p3q1dnivi08cpm0gkk91vacbhmkec889.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "853905994415-t1eedh11ia4ik550dpa3ce1h3nkbfejo.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.mycompany.yardimci"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:853905994415:android:31ff8156438f55e3749a5a",
+        "android_client_info": {
+          "package_name": "com.mycompany.yardimci"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "853905994415-iohgab2pvvrvq1gnvuo5qj6l4prfgba7.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mycompany.yardimci",
+            "certificate_hash": "9bbb3186b2189ef16d8f272bdab59362c395cbb4"
+          }
+        },
+        {
+          "client_id": "853905994415-p3q1dnivi08cpm0gkk91vacbhmkec889.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDfS8T-iUjV35eKpu9vDGZIeaIQS3E4uUI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "853905994415-p3q1dnivi08cpm0gkk91vacbhmkec889.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "853905994415-t1eedh11ia4ik550dpa3ce1h3nkbfejo.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.mycompany.yardimci"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
