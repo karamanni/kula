@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/database_service.dart';
 import '../models/user_model.dart';
+import 'main_navigation_screen.dart'; // Kayıt sonrası ana sayfaya gitmek için
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -14,52 +15,55 @@ class _SignupScreenState extends State<SignupScreen> {
   final _n = TextEditingController(); // Ad Soyad
   final _e = TextEditingController(); // E-posta
   final _p = TextEditingController(); // Şifre
-  final _r = TextEditingController(); // Referans Kodu (Yeni Eklendi)
+  final _r = TextEditingController(); // Referans Kodu
   bool _loading = false;
+  final _formKey = GlobalKey<FormState>(); // Validasyon için
 
   Future<void> _handleSignup() async {
-    if (_n.text.isEmpty || _e.text.isEmpty || _p.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Lütfen tüm alanları doldurun!")),
-      );
-      return;
-    }
+    if (!_formKey.currentState!.validate()) return;
 
     setState(() => _loading = true);
 
     try {
-      // 1. AuthProvider üzerinden Firebase Auth kaydını yap
-      // Bu metodun Firebase Auth üzerinde kullanıcıyı oluşturduğunu varsayıyoruz.
       final authProvider = context.read<AuthProvider>();
-      await authProvider.signUpWithInfo(_e.text, _p.text, _n.text);
       
-      // Kayıt başarılı olduysa mevcut kullanıcıyı al
+      // 1. Firebase Auth Kaydı (Senin kodundaki mantık)
+      // Not: authProvider içinde signUpWithInfo fonksiyonun olduğunu varsayıyoruz.
+      // Eğer yoksa authProvider.signUp kullanıp user'ı güncelleyebilirsin.
+      await authProvider.signUpWithInfo(_e.text.trim(), _p.text.trim(), _n.text.trim());
+      
       final currentUser = authProvider.user;
 
       if (currentUser != null) {
-        // 2. Yeni Kullanıcı Modelini Hazırla (20 Puan Başlangıç Ödülü)
+        // 2. Kullanıcı Modeli (20 Puan Hediyeli)
         final newUser = UserModel(
           uid: currentUser.uid,
           email: _e.text.trim(),
           displayName: _n.text.trim(),
-          totalPoints: 20, // İLK ÜYELİK HEDİYESİ
-          isProfileComplete: true, // Ad Soyad girildiği için true yapıyoruz
+          totalPoints: 20, 
+          isProfileComplete: true,
           referredBy: _r.text.isNotEmpty ? _r.text.trim() : null,
         );
 
-        // 3. Veritabanında (Firestore) kullanıcı dokümanını oluştur
+        // 3. Veritabanına Yaz
         await DatabaseService().createUser(newUser);
 
-        // 4. REFERANS SİSTEMİ: Eğer geçerli bir kod girildiyse referans sahibine ödül ver
+        // 4. Referans Ödülü
         if (_r.text.isNotEmpty) {
-          await DatabaseService().rewardReferrer(_r.text.trim(), 20); // Referans olana +20 Puan
+          await DatabaseService().rewardReferrer(_r.text.trim(), 20);
+        }
+
+        if (mounted) {
+          // Başarılıysa Ana Sayfaya Git ve Geçmişi Sil
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (context) => const MainNavigationScreen()),
+            (route) => false,
+          );
         }
       }
-
-      if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Hata: $e")));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Hata: $e"), backgroundColor: Colors.red));
         setState(() => _loading = false);
       }
     }
@@ -68,54 +72,99 @@ class _SignupScreenState extends State<SignupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("Kayıt Ol")),
-      body: _loading 
-          ? const Center(child: CircularProgressIndicator()) 
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(16), 
-              child: Column(
-                children: [
-                  const Icon(Icons.volunteer_activism, size: 60, color: Colors.green),
-                  const SizedBox(height: 10),
-                  const Text(
-                    "Katıl ve 20 İyilik Puanı Kazan!",
-                    style: TextStyle(fontWeight: FontWeight.bold, color: Colors.green),
-                  ),
-                  const SizedBox(height: 25),
-                  TextField(controller: _n, decoration: const InputDecoration(labelText: "Ad Soyad", border: OutlineInputBorder(), prefixIcon: Icon(Icons.person))),
-                  const SizedBox(height: 15), 
-                  TextField(controller: _e, decoration: const InputDecoration(labelText: "E-posta", border: OutlineInputBorder(), prefixIcon: Icon(Icons.email))),
-                  const SizedBox(height: 15), 
-                  TextField(controller: _p, decoration: const InputDecoration(labelText: "Şifre", border: OutlineInputBorder(), prefixIcon: Icon(Icons.lock)), obscureText: true),
-                  const SizedBox(height: 15),
-                  
-                  // YENİ: REFERANS KODU GİRİŞ ALANI
-                  TextField(
-                    controller: _r, 
-                    decoration: const InputDecoration(
-                      labelText: "Referans Kodu (Opsiyonel)", 
-                      hintText: "Arkadaşınızın kodunu yapıştırın",
-                      border: OutlineInputBorder(), 
-                      prefixIcon: Icon(Icons.card_giftcard, color: Colors.orange)
-                    )
-                  ),
-                  
-                  const SizedBox(height: 25),
-                  SizedBox(
-                    width: double.infinity, 
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.green, 
-                        foregroundColor: Colors.white, 
-                        padding: const EdgeInsets.all(15)
-                      ), 
-                      onPressed: _handleSignup, 
-                      child: const Text("HESABIMI OLUŞTUR VE PUANLARI AL")
-                    )
-                  )
-                ]
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Color(0xFF264653)),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(24), 
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "Aramıza Katıl",
+                style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Color(0xFF264653)),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                "Kayıt ol ve anında 20 İyilik Puanı kazan!",
+                style: TextStyle(fontSize: 16, color: Color(0xFF2A9D8F), fontWeight: FontWeight.bold),
+              ),
+              
+              const SizedBox(height: 30),
+              
+              // İsim
+              _buildModernTextField(_n, "Ad Soyad", Icons.person_outline),
+              const SizedBox(height: 15), 
+              
+              // E-posta
+              _buildModernTextField(_e, "E-posta", Icons.email_outlined),
+              const SizedBox(height: 15), 
+              
+              // Şifre
+              _buildModernTextField(_p, "Şifre", Icons.lock_outline, isPassword: true),
+              const SizedBox(height: 15),
+              
+              // Referans Kodu
+              TextFormField(
+                controller: _r,
+                decoration: InputDecoration(
+                  labelText: "Referans Kodu (Varsa)",
+                  hintText: "Arkadaşının kodunu yapıştır",
+                  prefixIcon: const Icon(Icons.card_giftcard, color: Colors.orange),
+                  filled: true,
+                  fillColor: Colors.orange.withValues(alpha: 0.05),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Colors.orange)),
+                ),
+              ),
+              
+              const SizedBox(height: 40),
+
+              // Buton
+              SizedBox(
+                width: double.infinity, 
+                height: 56,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF264653), 
+                    foregroundColor: Colors.white, 
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ), 
+                  onPressed: _loading ? null : _handleSignup, 
+                  child: _loading 
+                    ? const CircularProgressIndicator(color: Colors.white) 
+                    : const Text("HESAP OLUŞTUR (+20 KP)", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                )
               )
-            )
+            ]
+          ),
+        )
+      )
+    );
+  }
+
+  // Yardımcı Widget: Modern Input
+  Widget _buildModernTextField(TextEditingController controller, String label, IconData icon, {bool isPassword = false}) {
+    return TextFormField(
+      controller: controller,
+      obscureText: isPassword,
+      validator: (v) => v!.isEmpty ? "$label boş olamaz" : null,
+      decoration: InputDecoration(
+        labelText: label,
+        prefixIcon: Icon(icon, color: Colors.grey),
+        filled: true,
+        fillColor: Colors.grey.shade50,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFF2A9D8F))),
+      ),
     );
   }
 }

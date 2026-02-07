@@ -1,134 +1,141 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-
+import 'package:cloud_firestore/cloud_firestore.dart'; // Firestore için gerekli
+import '../providers/listing_provider.dart';
 import '../services/database_service.dart';
 import '../models/listing_model.dart';
 import 'listing_detail_screen.dart';
 
-class ActivityScreen extends StatelessWidget {
+class ActivityScreen extends StatefulWidget {
   const ActivityScreen({super.key});
 
   @override
+  State<ActivityScreen> createState() => _ActivityScreenState();
+}
+
+class _ActivityScreenState extends State<ActivityScreen> with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? "";
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
 
-    // Tema Rengi
-    const Color primaryColor = Color(0xFF2A9D8F);
-
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF9FAFB),
-        appBar: AppBar(
-          title: const Text("Hesap Hareketleri", style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF264653))),
-          backgroundColor: Colors.white,
-          centerTitle: true,
-          elevation: 0,
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: Color(0xFF264653)),
-            onPressed: () => Navigator.pop(context),
-          ),
-          bottom: TabBar(
-            indicatorColor: primaryColor,
-            indicatorWeight: 3,
-            labelColor: primaryColor,
-            unselectedLabelColor: Colors.grey,
-            labelStyle: const TextStyle(fontWeight: FontWeight.bold),
-            tabs: const [
-              Tab(text: "İlanlarım"),
-              Tab(text: "Başvurularım"),
-            ],
-          ),
-        ),
-        body: TabBarView(
-          children: [
-            _MyListingsTab(uid: uid),
-            _MyApplicationsTab(uid: uid),
+    return Scaffold(
+      backgroundColor: const Color(0xFFF9FAFB),
+      appBar: AppBar(
+        title: const Text("Hesap Hareketleri"),
+        centerTitle: false,
+        backgroundColor: Colors.white,
+        elevation: 0,
+        automaticallyImplyLeading: false, // Geri butonunu kapattık
+        bottom: TabBar(
+          controller: _tabController,
+          labelColor: const Color(0xFF2A9D8F),
+          unselectedLabelColor: Colors.grey,
+          indicatorColor: const Color(0xFF2A9D8F),
+          indicatorWeight: 3,
+          labelStyle: const TextStyle(fontWeight: FontWeight.bold),
+          tabs: const [
+            Tab(text: "İlanlarım"),
+            Tab(text: "Başvurularım"),
           ],
         ),
+      ),
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          // 1. SEKME: İLANLARIM
+          Consumer<ListingProvider>(
+            builder: (context, provider, child) {
+              final myListings = provider.listings.where((l) => l.ownerId == currentUid).toList();
+              
+              if (myListings.isEmpty) {
+                return _buildEmptyState("Henüz bir ilan açmadın.", Icons.post_add);
+              }
+
+              return ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: myListings.length,
+                itemBuilder: (context, index) {
+                  return _ActivityCard(item: myListings[index], isApplication: false);
+                },
+              );
+            },
+          ),
+
+          // 2. SEKME: BAŞVURULARIM (BURASI GÜNCELLENDİ)
+          StreamBuilder<QuerySnapshot>(
+            stream: DatabaseService().getMyApplications(currentUid ?? ""),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+
+              if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                return _buildEmptyState("Henüz bir ilana başvurmadın.", Icons.touch_app);
+              }
+
+              final applications = snapshot.data!.docs;
+
+              return ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: applications.length,
+                itemBuilder: (context, index) {
+                  final appData = applications[index].data() as Map<String, dynamic>;
+                  final listingId = appData['listingId'];
+                  final status = appData['status'] ?? 'pending'; // pending, approved, rejected
+
+                  // Başvurulan ilanın detayını çekiyoruz (Resim ve başlık için)
+                  return FutureBuilder<ListingModel?>(
+                    future: DatabaseService().getListingById(listingId),
+                    builder: (context, listingSnapshot) {
+                      if (!listingSnapshot.hasData) {
+                        return const SizedBox(); // Yüklenirken boş dur
+                      }
+
+                      final listing = listingSnapshot.data!;
+                      return _ActivityCard(
+                        item: listing, 
+                        isApplication: true,
+                        applicationStatus: status,
+                      );
+                    },
+                  );
+                },
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(String message, IconData icon) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 60, color: Colors.grey.shade300),
+          const SizedBox(height: 16),
+          Text(message, style: TextStyle(color: Colors.grey.shade600, fontSize: 16)),
+        ],
       ),
     );
   }
 }
 
-// --- 1. SEKME: İLANLARIM ---
-class _MyListingsTab extends StatelessWidget {
-  final String uid;
-  const _MyListingsTab({required this.uid});
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<List<ListingModel>>(
-      stream: DatabaseService().getMyListings(uid),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        
-        final listings = snapshot.data ?? [];
-        if (listings.isEmpty) return _buildEmptyState("Henüz bir ilan açmadınız.", Icons.post_add);
-
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: listings.length,
-          itemBuilder: (context, index) => _ActivityCard(
-            item: listings[index],
-            isApplication: false,
-          ),
-        );
-      },
-    );
-  }
-}
-
-// --- 2. SEKME: BAŞVURULARIM ---
-class _MyApplicationsTab extends StatelessWidget {
-  final String uid;
-  const _MyApplicationsTab({required this.uid});
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<List<Map<String, dynamic>>>(
-      stream: DatabaseService().getMyApplications(uid),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        
-        final apps = snapshot.data ?? [];
-        if (apps.isEmpty) return _buildEmptyState("Henüz bir ilana başvurmadınız.", Icons.touch_app);
-
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: apps.length,
-          itemBuilder: (context, index) {
-            final appId = apps[index]['listingId'];
-            final appStatus = apps[index]['status']; // pending, approved, completed
-            
-            // İlan detayını çekmek için FutureBuilder (İdealde bu veri stream ile birleştirilmeli ama şimdilik böyle)
-            return FutureBuilder<ListingModel?>(
-              future: DatabaseService().getListingById(appId),
-              builder: (context, listSnap) {
-                if (!listSnap.hasData) return const SizedBox(); // Yüklenirken boş
-                return _ActivityCard(
-                  item: listSnap.data!,
-                  isApplication: true,
-                  applicationStatus: appStatus,
-                );
-              },
-            );
-          },
-        );
-      },
-    );
-  }
-}
-
-// --- ORTAK MODERN KART TASARIMI ---
+// --- KART TASARIMI ---
 class _ActivityCard extends StatelessWidget {
   final ListingModel item;
-  final bool isApplication; // İlan sahibi mi yoksa başvuran mı?
-  final String? applicationStatus; // Eğer başvuruysa durumu ne?
+  final bool isApplication;
+  final String? applicationStatus; // Başvuru durumu (Onay bekliyor vb.)
 
   const _ActivityCard({
     required this.item, 
@@ -138,30 +145,40 @@ class _ActivityCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Durum Belirleme
+    final bool isOffering = item.type == ListingType.offering;
+
+    // Başvuru Durumuna Göre Renk ve Metin
     String statusText = "";
     Color statusColor = Colors.grey;
 
-    if (!isApplication) {
-      // Benim İlanımsa
-      switch (item.status) {
-        case ListingStatus.open: statusText = "Yayında"; statusColor = Colors.green; break;
-        case ListingStatus.passive: statusText = "Pasif"; statusColor = Colors.grey; break;
-        case ListingStatus.selected: statusText = "İşlem Sürüyor"; statusColor = Colors.blue; break;
-        case ListingStatus.completed: statusText = "Tamamlandı"; statusColor = const Color(0xFF264653); break;
+    if (isApplication) {
+      switch (applicationStatus) {
+        case 'pending':
+          statusText = "ONAY BEKLİYOR";
+          statusColor = Colors.orange;
+          break;
+        case 'approved':
+          statusText = "ONAYLANDI";
+          statusColor = Colors.green;
+          break;
+        case 'rejected':
+          statusText = "REDDEDİLDİ";
+          statusColor = Colors.red;
+          break;
+        default:
+          statusText = "İŞLEMDE";
       }
     } else {
-      // Başvuruysa
-      switch (applicationStatus) {
-        case 'pending': statusText = "Onay Bekliyor"; statusColor = Colors.orange; break;
-        case 'approved': statusText = "Onaylandı"; statusColor = Colors.green; break;
-        case 'completed': statusText = "Bitti"; statusColor = const Color(0xFF264653); break;
-        default: statusText = "Bilinmiyor";
-      }
+      // Benim ilanım ise
+      statusText = "YAYINDA";
+      statusColor = const Color(0xFF2A9D8F);
     }
 
     return GestureDetector(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ListingDetailScreen(listing: item))),
+      onTap: () {
+        // Karta tıklayınca detayına git
+        Navigator.push(context, MaterialPageRoute(builder: (_) => ListingDetailScreen(listing: item)));
+      },
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
         decoration: BoxDecoration(
@@ -175,7 +192,7 @@ class _ActivityCard extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           child: Row(
             children: [
-              // 1. Görsel (Solda Küçük Kare)
+              // Küçük Resim
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
@@ -185,15 +202,14 @@ class _ActivityCard extends StatelessWidget {
                   child: item.imageUrls.isNotEmpty
                       ? Image.network(item.imageUrls.first, fit: BoxFit.cover)
                       : Icon(
-                          item.type == ListingType.offering ? Icons.volunteer_activism : Icons.handshake,
-                          color: Colors.grey.shade400,
+                          isOffering ? Icons.volunteer_activism : Icons.handshake,
+                          color: isOffering ? const Color(0xFF2A9D8F) : const Color(0xFFE9C46A),
+                          size: 30,
                         ),
                 ),
               ),
-              
               const SizedBox(width: 16),
-              
-              // 2. Bilgiler
+              // Bilgiler
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -205,7 +221,8 @@ class _ActivityCard extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF264653)),
                     ),
                     const SizedBox(height: 6),
-                    // Rozet
+                    
+                    // Durum Rozeti
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
@@ -214,27 +231,30 @@ class _ActivityCard extends StatelessWidget {
                         border: Border.all(color: statusColor.withValues(alpha: 0.3)),
                       ),
                       child: Text(
-                        statusText.toUpperCase(),
-                        style: TextStyle(color: statusColor, fontSize: 10, fontWeight: FontWeight.bold),
+                        statusText,
+                        style: TextStyle(
+                          color: statusColor,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-
-              // 3. Sağ Ok veya Puan
+               // Puan
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Icon(Icons.arrow_forward_ios, size: 14, color: Colors.grey.shade300),
-                  const SizedBox(height: 16),
                   Row(
                     children: [
-                      const Icon(Icons.stars, size: 12, color: Colors.orange),
-                      const SizedBox(width: 2),
-                      Text("${item.points}", style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.orange)),
+                      const Icon(Icons.stars, size: 14, color: Colors.orange),
+                      const SizedBox(width: 4),
+                      Text("${item.points}", style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.orange)),
                     ],
-                  )
+                  ),
+                  const SizedBox(height: 16),
+                  const Icon(Icons.arrow_forward_ios, size: 14, color: Colors.grey),
                 ],
               )
             ],
@@ -243,21 +263,4 @@ class _ActivityCard extends StatelessWidget {
       ),
     );
   }
-}
-
-Widget _buildEmptyState(String message, IconData icon) {
-  return Center(
-    child: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(color: Colors.grey.shade100, shape: BoxShape.circle),
-          child: Icon(icon, size: 40, color: Colors.grey.shade400),
-        ),
-        const SizedBox(height: 16),
-        Text(message, style: TextStyle(color: Colors.grey.shade600, fontSize: 16)),
-      ],
-    ),
-  );
 }

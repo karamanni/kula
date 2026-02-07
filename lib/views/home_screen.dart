@@ -4,6 +4,7 @@ import 'package:carousel_slider_plus/carousel_slider_plus.dart'; // Eğer bu pak
 import '../providers/auth_provider.dart';
 import '../providers/listing_provider.dart'; // İlanları çekmek için gerekli
 import '../models/listing_model.dart';
+import 'listing_detail_screen.dart';
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
@@ -148,31 +149,18 @@ class HomeScreen extends StatelessWidget {
                 
                 // İlanları listele
                 // 5. İLAN LİSTESİ (DÜZELTİLMİŞ HALİ)
-                return SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final listing = listingProvider.listings[index];
-                      
-                      // TÜR DÖNÜŞÜMÜ: Modeldeki 'type' verisini yazıya çeviriyoruz
-                      String badgeText = listing.type == ListingType.request 
-                          ? "ARIYOR"   // Kırmızı/Turuncu gibi dikkat çekmeli
-                          : "VERİYOR"; // Yeşil gibi pozitif olmalı
-                      
-                      return ModernListingCard(
-                        title: listing.title,
-                        description: listing.description,
-                        
-                        // ARTIK HATA YOK: category yerine badgeText gönderiyoruz
-                        category: badgeText, 
-                        
-                        imageUrl: listing.imageUrls.isNotEmpty 
-                            ? listing.imageUrls.first 
-                            : null, 
-                      );
-                    },
-                    childCount: listingProvider.listings.length,
-                  ),
-                );
+                // 5. İLAN LİSTESİ KISMI (home_screen.dart içinde ilgili yeri bununla değiştir)
+return SliverList(
+  delegate: SliverChildBuilderDelegate(
+    (context, index) {
+      final listing = listingProvider.listings[index];
+      
+      // Artık sadece 'listing' veriyoruz, gerisini kart kendi hallediyor.
+      return ModernListingCard(listing: listing);
+    },
+    childCount: listingProvider.listings.length,
+  ),
+);
               },
             ),
           ),
@@ -227,22 +215,21 @@ class HomeScreen extends StatelessWidget {
 }
 
 // --- MODERN İLAN KARTI WIDGET'I ---
+// --- MODERN İLAN KARTI WIDGET'I (GÜNCELLENDİ) ---
 class ModernListingCard extends StatelessWidget {
-  final String title;
-  final String description;
-  final String category;
-  final String? imageUrl;
+  final ListingModel listing; // Artık tüm ilanı alıyor
 
   const ModernListingCard({
     super.key,
-    required this.title,
-    required this.description,
-    required this.category,
-    this.imageUrl,
+    required this.listing,
   });
 
   @override
   Widget build(BuildContext context) {
+    // Kategori metnini burada belirliyoruz
+    final String badgeText = listing.type == ListingType.request ? "ARIYOR" : "VERİYOR";
+    final Color badgeColor = listing.type == ListingType.request ? const Color(0xFFE76F51) : const Color(0xFF2A9D8F);
+
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
@@ -268,8 +255,8 @@ class ModernListingCard extends StatelessWidget {
               height: 180,
               width: double.infinity,
               color: Colors.grey.shade200,
-              child: imageUrl != null
-                  ? Image.network(imageUrl!, fit: BoxFit.cover)
+              child: listing.imageUrls.isNotEmpty
+                  ? Image.network(listing.imageUrls.first, fit: BoxFit.cover)
                   : Icon(Icons.image_not_supported_outlined, size: 50, color: Colors.grey.shade400),
             ),
           ),
@@ -284,15 +271,15 @@ class ModernListingCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE9C46A).withValues(alpha: 0.2),
+                    color: badgeColor.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    category.toUpperCase(),
-                    style: const TextStyle(
+                    badgeText,
+                    style: TextStyle(
                       fontSize: 10, 
                       fontWeight: FontWeight.bold, 
-                      color: Color(0xFF967D32)
+                      color: badgeColor
                     ),
                   ),
                 ),
@@ -300,7 +287,7 @@ class ModernListingCard extends StatelessWidget {
                 
                 // Başlık
                 Text(
-                  title,
+                  listing.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -313,13 +300,13 @@ class ModernListingCard extends StatelessWidget {
                 // Açıklama
                 const SizedBox(height: 4),
                 Text(
-                  description,
+                  listing.description,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
                 ),
                 
-                // Alt Bilgi (Konum veya Buton)
+                // Alt Bilgi ve İNCELE Butonu
                 const SizedBox(height: 16),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -329,17 +316,34 @@ class ModernListingCard extends StatelessWidget {
                         Icon(Icons.location_on, size: 16, color: Colors.grey.shade400),
                         const SizedBox(width: 4),
                         Text(
-                          "2 km uzaklıkta",
+                          "2 km uzaklıkta", // Burası ileride dinamik hesaplanabilir
                           style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
                         ),
                       ],
                     ),
-                    Text(
-                      "İNCELE",
-                      style: TextStyle(
-                        color: Theme.of(context).primaryColor, 
-                        fontWeight: FontWeight.w900, 
-                        fontSize: 12
+                    
+                    // --- TIKLANABİLİR İNCELE BUTONU ---
+                    GestureDetector(
+                      onTap: () {
+                        // Artık 'listing' değişkeni elimizde olduğu için hata vermez
+                        Navigator.push(
+                          context, 
+                          MaterialPageRoute(
+                            builder: (context) => ListingDetailScreen(listing: listing),
+                          ),
+                        );
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        color: Colors.transparent, // Tıklama alanını garantilemek için
+                        child: Text(
+                          "İNCELE",
+                          style: TextStyle(
+                            color: Theme.of(context).primaryColor, 
+                            fontWeight: FontWeight.w900, 
+                            fontSize: 12
+                          ),
+                        ),
                       ),
                     ),
                   ],

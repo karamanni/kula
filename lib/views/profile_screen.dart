@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import 'edit_profile_screen.dart';
-import 'activity_screen.dart';
+import 'welcome_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -140,13 +140,7 @@ class ProfileScreen extends StatelessWidget {
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EditProfileScreen())),
                   ),
                   _buildDivider(),
-                  _buildMenuTile(
-                    icon: Icons.history, 
-                    title: "Hesap Hareketleri", 
-                    subtitle: "Geçmiş ilanlar ve başvurular",
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ActivityScreen())),
-                  ),
-                  _buildDivider(),
+                  
                   _buildMenuTile(
                     icon: Icons.location_on_outlined, 
                     title: "Kayıtlı Adreslerim", 
@@ -174,17 +168,27 @@ class ProfileScreen extends StatelessWidget {
                     onTap: () {},
                   ),
                   _buildDivider(),
-                  _buildMenuTile(
-                    icon: Icons.logout, 
-                    title: "Çıkış Yap", 
-                    color: Colors.red,
-                    iconColor: Colors.red.withValues(alpha: 0.1),
-                    iconDataColor: Colors.red,
-                    onTap: () {
-                      auth.signOut();
-                      Navigator.of(context).popUntil((route) => route.isFirst);
-                    },
-                  ),
+                  // Mevcut (Eski) Kod:
+_buildMenuTile(
+  icon: Icons.logout, 
+  title: "Çıkış Yap", 
+  color: Colors.red,
+  iconColor: Colors.red.withValues(alpha: 0.1), // withValues yerine withOpacity daha yaygındır ama withValues kullanıyorsan kalsın
+  iconDataColor: Colors.red,
+  onTap: () async { // <-- BURAYA 'async' EKLEDİK
+    
+    // 1. Firebase'den çıkış yapmasını bekle (await)
+    await auth.signOut(); 
+
+    // 2. Uygulama geçmişini sil ve Hoş Geldin ekranına zorla götür
+    if (context.mounted) {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (context) => const WelcomeScreen()),
+        (route) => false,
+      );
+    }
+  },
+),
                 ],
               ),
             ),

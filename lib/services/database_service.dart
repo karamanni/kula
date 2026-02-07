@@ -40,7 +40,12 @@ class DatabaseService {
 
   Stream<List<ListingModel>> getListings() {
     if (Firebase.apps.isEmpty) return Stream.value(<ListingModel>[]);
-    return _db.collection('listings').snapshots().map((snapshot) {
+    
+    return _db
+        .collection('listings')
+        .orderBy('createdAt', descending: true) // <-- BU SATIRI EKLE (Yeniden eskiye)
+        .snapshots()
+        .map((snapshot) {
       List<ListingModel> items = [];
       for (var doc in snapshot.docs) {
         try {
@@ -127,9 +132,31 @@ class DatabaseService {
     if (Firebase.apps.isEmpty) return Stream.value(<ListingModel>[]);
     return _db.collection('listings').where('ownerId', isEqualTo: uid).snapshots().map((s) => s.docs.map((d) => ListingModel.fromMap(d.data())).toList());
   }
-  Stream<List<Map<String, dynamic>>> getMyApplications(String uid) {
-    if (Firebase.apps.isEmpty) return Stream.value(<Map<String, dynamic>>[]);
-    return _db.collection('users').doc(uid).collection('my_applications').snapshots().map((s) => s.docs.map((d) => d.data()).toList());
+  // --- BURADAN AŞAĞISINI YAPIŞTIR ---
+
+  // Kullanıcının kendi başvurularını çeker (ActivityScreen ile uyumlu)
+  Stream<QuerySnapshot> getMyApplications(String uid) {
+    if (Firebase.apps.isEmpty) return const Stream.empty();
+    
+    return _db
+        .collection('users')
+        .doc(uid)
+        .collection('my_applications')
+        //.orderBy('timestamp', descending: true) // En son başvuru en üstte
+        .snapshots();
   }
-  Future<ListingModel?> getListingById(String id) async { if (Firebase.apps.isEmpty) return null; var d = await _db.collection('listings').doc(id).get(); return d.exists ? ListingModel.fromMap(d.data()!) : null; }
-}
+
+  // ID'ye göre ilanı çeker (ActivityScreen'de detay göstermek için)
+  Future<ListingModel?> getListingById(String id) async {
+    if (Firebase.apps.isEmpty) return null;
+    try {
+      var d = await _db.collection('listings').doc(id).get();
+      return (d.exists && d.data() != null) ? ListingModel.fromMap(d.data()!) : null;
+    } catch (e) {
+      debugPrint("İlan detayı çekilemedi: $e");
+      return null;
+    }
+  }
+
+  // --- BURAYA KADAR ---
+} // <-- Sınıf burada bitiyor

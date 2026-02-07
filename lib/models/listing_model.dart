@@ -43,7 +43,7 @@ class ListingModel {
       'latitude': latitude,
       'longitude': longitude,
       'status': status.name,
-      'createdAt': createdAt.toIso8601String(),
+      'createdAt': Timestamp.fromDate(createdAt),
     };
   }
 

@@ -103,6 +103,8 @@ class MainNavigationWrapper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
-    return auth.isAuthenticated ? const MainNavigationScreen() : const WelcomeScreen();
+    
+    // DÜZELTME: 'const' kelimelerini kaldırdık.
+    return auth.isAuthenticated ? MainNavigationScreen() : WelcomeScreen();
   }
 }
