@@ -14,8 +14,12 @@ class ExploreScreen extends StatefulWidget {
 class _ExploreScreenState extends State<ExploreScreen> with TickerProviderStateMixin {
   late TabController _tabController;
   String searchQuery = "";
-  double _maxDistance = 50.0; // Varsayılan filtre mesafesi (km)
+  double _maxDistance = 50.0;
   Position? _userPosition;
+
+  // Tema Renkleri
+  final Color _tealColor = const Color(0xFF2A9D8F);
+  final Color _mustardColor = const Color(0xFFE9C46A);
 
   @override
   void initState() {
@@ -24,9 +28,9 @@ class _ExploreScreenState extends State<ExploreScreen> with TickerProviderStateM
     _getUserLocation();
   }
 
-  // Kullanıcının anlık konumunu al
   Future<void> _getUserLocation() async {
     try {
+      // İzin kontrolünü buraya eklemek iyi olabilir ama şimdilik senin kodunu koruyoruz
       const settings = LocationSettings(accuracy: LocationAccuracy.low);
       Position position = await Geolocator.getCurrentPosition(locationSettings: settings);
       
@@ -41,59 +45,86 @@ class _ExploreScreenState extends State<ExploreScreen> with TickerProviderStateM
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 80, // Arama çubuğu için biraz daha yer açtık
-        title: Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFFF4F6F8), // Hafif gri modern zemin
-            borderRadius: BorderRadius.circular(15),
-          ),
-          child: TextField(
-            decoration: const InputDecoration(
-              hintText: "Ne arıyorsunuz?",
-              border: InputBorder.none,
-              prefixIcon: Icon(Icons.search, color: Colors.grey),
-              contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-              filled: false, // Container rengini kullanıyoruz
-            ),
-            onChanged: (val) => setState(() => searchQuery = val.toLowerCase()),
-          ),
-        ),
-        actions: [
-          // Modern Filtre Butonu
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFF2A9D8F).withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: IconButton(
-                icon: const Icon(Icons.tune, color: Color(0xFF2A9D8F)),
-                onPressed: _showDistanceFilter,
+      backgroundColor: const Color(0xFFF9FAFB),
+      // NestedScrollView: Arama çubuğu gizlenirken TabBar'ın yapışmasını sağlar
+      body: NestedScrollView(
+        headerSliverBuilder: (BuildContext context, bool innerBoxIsScrolled) {
+          return <Widget>[
+            SliverAppBar(
+              title: const Text("Keşfet", style: TextStyle(color: Color(0xFF264653), fontWeight: FontWeight.bold)),
+              centerTitle: false,
+              backgroundColor: Colors.white,
+              elevation: 0,
+              pinned: true, // Yukarı yapışması için
+              floating: true,
+              forceElevated: innerBoxIsScrolled,
+              bottom: TabBar(
+                controller: _tabController,
+                labelColor: _tealColor,
+                unselectedLabelColor: Colors.grey,
+                indicatorColor: _tealColor,
+                indicatorWeight: 3,
+                labelStyle: const TextStyle(fontWeight: FontWeight.bold),
+                tabs: const [
+                  Tab(text: "Teklifler"),
+                  Tab(text: "Talepler"),
+                ],
               ),
             ),
-          ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorSize: TabBarIndicatorSize.tab,
-          indicatorColor: const Color(0xFF2A9D8F),
-          labelColor: const Color(0xFF2A9D8F),
-          unselectedLabelColor: Colors.grey,
-          labelStyle: const TextStyle(fontWeight: FontWeight.bold),
-          tabs: const [
-            Tab(text: "Teklifler"),
-            Tab(text: "Talepler"),
+          ];
+        },
+        body: Column(
+          children: [
+            // ARAMA ÇUBUĞU (Listenin üstünde sabit değil, içerikle kayar)
+            Container(
+              color: Colors.white,
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      onChanged: (val) => setState(() => searchQuery = val.toLowerCase()),
+                      decoration: InputDecoration(
+                        hintText: "Ne arıyorsunuz?",
+                        prefixIcon: const Icon(Icons.search, color: Colors.grey),
+                        filled: true,
+                        fillColor: Colors.grey.shade100,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 16),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide.none),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  // Filtre Butonu
+                  InkWell(
+                    onTap: _showDistanceFilter,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: _tealColor.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: _tealColor.withValues(alpha: 0.2)),
+                      ),
+                      child: Icon(Icons.tune, color: _tealColor),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            
+            // LİSTELER (TabBar View)
+            Expanded(
+              child: TabBarView(
+                controller: _tabController,
+                children: [
+                  _buildFilteredList(ListingType.offering),
+                  _buildFilteredList(ListingType.request),
+                ],
+              ),
+            ),
           ],
         ),
-      ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildFilteredList(ListingType.offering),
-          _buildFilteredList(ListingType.request),
-        ],
       ),
     );
   }
@@ -110,20 +141,17 @@ class _ExploreScreenState extends State<ExploreScreen> with TickerProviderStateM
           return _emptyState();
         }
 
-        // FİLTRELEME MANTIĞI (Senin kodunla aynı)
+        // FİLTRELEME
         final filteredList = snapshot.data!.where((l) {
           final bool matchesType = l.type == type && l.status == ListingStatus.open;
-          
           final bool matchesSearch = l.title.toLowerCase().contains(searchQuery) || 
                                      l.description.toLowerCase().contains(searchQuery);
           
           bool matchesDistance = true;
           if (_userPosition != null && (l.latitude != 0.0 && l.longitude != 0.0)) {
             double distanceInMeters = Geolocator.distanceBetween(
-              _userPosition!.latitude, 
-              _userPosition!.longitude, 
-              l.latitude, 
-              l.longitude
+              _userPosition!.latitude, _userPosition!.longitude, 
+              l.latitude, l.longitude
             );
             matchesDistance = (distanceInMeters / 1000) <= _maxDistance;
           }
@@ -132,7 +160,16 @@ class _ExploreScreenState extends State<ExploreScreen> with TickerProviderStateM
         }).toList();
 
         if (filteredList.isEmpty) {
-          return const Center(child: Text("Aranan kriterlerde ilan bulunamadı."));
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.filter_list_off, size: 60, color: Colors.grey.shade300),
+                const SizedBox(height: 10),
+                const Text("Kriterlere uygun ilan yok", style: TextStyle(color: Colors.grey)),
+              ],
+            ),
+          );
         }
 
         return ListView.builder(
@@ -146,11 +183,12 @@ class _ExploreScreenState extends State<ExploreScreen> with TickerProviderStateM
     );
   }
 
-  // MODERN KART TASARIMI
+  // YENİLENMİŞ MODERN KART
   Widget _modernListingCard(ListingModel item) {
     final bool isOffering = item.type == ListingType.offering;
+    final Color themeColor = isOffering ? _tealColor : _mustardColor;
     
-    // Mesafe Hesapla
+    // Mesafe
     double? km;
     if (_userPosition != null && item.latitude != 0.0) {
       km = Geolocator.distanceBetween(
@@ -165,53 +203,52 @@ class _ExploreScreenState extends State<ExploreScreen> with TickerProviderStateM
         margin: const EdgeInsets.only(bottom: 16),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.grey.shade200),
           boxShadow: [
-            BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 15, offset: const Offset(0, 5)),
+            BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 4)),
           ],
         ),
         child: Column(
           children: [
-            // KART BAŞLIĞI (Renkli Şerit)
+            // ÜST KISIM: Renkli Şerit ve İkon
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: isOffering 
-                    ? const Color(0xFF2A9D8F).withValues(alpha: 0.1) // Teal (Teklif)
-                    : const Color(0xFFE9C46A).withValues(alpha: 0.1), // Hardal (Talep)
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                color: themeColor.withValues(alpha: 0.08),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
               ),
               child: Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
-                    child: Icon(
-                      isOffering ? Icons.volunteer_activism : Icons.handshake, 
-                      size: 20,
-                      color: isOffering ? const Color(0xFF2A9D8F) : const Color(0xFFE9C46A)
-                    ),
+                  Icon(
+                    isOffering ? Icons.volunteer_activism : Icons.back_hand, 
+                    size: 18, 
+                    color: themeColor
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Text(
-                    isOffering ? "İyilik Teklifi" : "Yardım İsteği",
+                    isOffering ? "DESTEK OLUYOR" : "DESTEK ARIYOR",
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: isOffering ? const Color(0xFF2A9D8F) : const Color(0xFFE9C46A),
+                      fontSize: 12,
+                      color: themeColor,
+                      letterSpacing: 0.5,
                     ),
                   ),
                   const Spacer(),
+                  // Puan Rozeti
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: Colors.orange.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       children: [
                         const Icon(Icons.stars, size: 14, color: Colors.orange),
                         const SizedBox(width: 4),
-                        Text("${item.points} KP", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.orange)),
+                        Text("${item.points} KP", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Colors.orange)),
                       ],
                     ),
                   )
@@ -219,48 +256,60 @@ class _ExploreScreenState extends State<ExploreScreen> with TickerProviderStateM
               ),
             ),
             
-            // KART İÇERİĞİ
+            // İÇERİK
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Column(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    item.title, 
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF264653))
+                  // Sol Taraf: Görsel (Varsa) veya İkon
+                  Container(
+                    width: 70,
+                    height: 70,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(12),
+                      image: item.imageUrls.isNotEmpty 
+                        ? DecorationImage(image: NetworkImage(item.imageUrls.first), fit: BoxFit.cover)
+                        : null,
+                    ),
+                    child: item.imageUrls.isEmpty 
+                        ? Icon(Icons.category, color: Colors.grey.shade400) 
+                        : null,
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    item.description, 
-                    maxLines: 2, 
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Colors.grey[600], height: 1.4),
-                  ),
-                  const SizedBox(height: 16),
-                  const Divider(height: 1),
-                  const SizedBox(height: 12),
+                  const SizedBox(width: 16),
                   
-                  // ALT BİLGİ (Mesafe ve Detay)
-                  Row(
-                    children: [
-                      Icon(Icons.location_on, size: 16, color: Colors.grey[400]),
-                      const SizedBox(width: 4),
-                      Text(
-                        km != null ? "${km.toStringAsFixed(1)} km uzakta" : "Konum yok",
-                        style: TextStyle(color: Colors.grey[500], fontSize: 12),
-                      ),
-                      const Spacer(),
-                      Text(
-                        "Detayları Gör",
-                        style: TextStyle(
-                          color: isOffering ? const Color(0xFF2A9D8F) : const Color(0xFFE9C46A),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13
+                  // Sağ Taraf: Yazılar
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.title, 
+                          maxLines: 1, 
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF264653))
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(Icons.arrow_forward_ios, size: 12, color: isOffering ? const Color(0xFF2A9D8F) : const Color(0xFFE9C46A)),
-                    ],
+                        const SizedBox(height: 4),
+                        Text(
+                          item.description, 
+                          maxLines: 2, 
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: Colors.grey.shade600, fontSize: 13, height: 1.3),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Icon(Icons.location_on, size: 14, color: Colors.grey.shade400),
+                            const SizedBox(width: 4),
+                            Text(
+                              km != null ? "${km.toStringAsFixed(1)} km" : "Uzaklık bilinmiyor",
+                              style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -271,64 +320,77 @@ class _ExploreScreenState extends State<ExploreScreen> with TickerProviderStateM
     );
   }
 
-  // BOŞ DURUM GÖRÜNÜMÜ
   Widget _emptyState() {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.search_off, size: 80, color: Colors.grey[300]),
-          const SizedBox(height: 10),
-          const Text("Henüz bir ilan bulunmuyor.", style: TextStyle(color: Colors.grey)),
+          Icon(Icons.search_off, size: 80, color: Colors.grey.shade200),
+          const SizedBox(height: 16),
+          const Text("Henüz bir ilan bulunmuyor.", style: TextStyle(color: Colors.grey, fontSize: 16)),
         ],
       ),
     );
   }
 
-  // MODERN MESAFE FİLTRESİ (BottomSheet)
+  // FİLTRE PENCERESİ (BottomSheet)
   void _showDistanceFilter() {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(25))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => Padding(
-          padding: const EdgeInsets.all(30),
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Center(
+                child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
+              ),
+              const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text("Mesafe Filtresi", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                  Text("${_maxDistance.toInt()} km", style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF2A9D8F), fontSize: 18)),
+                  const Text("Mesafe Filtresi", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF264653))),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(color: _tealColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(20)),
+                    child: Text("${_maxDistance.toInt()} km", style: TextStyle(fontWeight: FontWeight.bold, color: _tealColor)),
+                  ),
                 ],
               ),
-              const SizedBox(height: 20),
-              Slider(
-                value: _maxDistance,
-                min: 1, max: 200, divisions: 20,
-                activeColor: const Color(0xFF2A9D8F),
-                inactiveColor: Colors.grey[200],
-                onChanged: (v) {
-                  setDialogState(() => _maxDistance = v);
-                  setState(() => _maxDistance = v);
-                },
+              const SizedBox(height: 24),
+              SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  activeTrackColor: _tealColor,
+                  thumbColor: _tealColor,
+                  overlayColor: _tealColor.withValues(alpha: 0.2),
+                ),
+                child: Slider(
+                  value: _maxDistance,
+                  min: 1, max: 100, divisions: 20,
+                  onChanged: (v) {
+                    setDialogState(() => _maxDistance = v);
+                    setState(() => _maxDistance = v);
+                  },
+                ),
               ),
-              const SizedBox(height: 10),
-              const Text("Yakınındaki ilanları görmek için mesafeyi azalt, daha fazlası için arttır.", style: TextStyle(color: Colors.grey, fontSize: 12)),
-              const SizedBox(height: 30),
+              const SizedBox(height: 12),
+              Text("Şu an ${_maxDistance.toInt()} km çapındaki ilanları görüyorsunuz.", style: const TextStyle(color: Colors.grey, fontSize: 13)),
+              const SizedBox(height: 32),
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
                   onPressed: () => Navigator.pop(context),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2A9D8F),
+                    backgroundColor: _tealColor,
+                    foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   ),
-                  child: const Text("UYGULA", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  child: const Text("Filtreyi Uygula", style: TextStyle(fontWeight: FontWeight.bold)),
                 ),
               )
             ],

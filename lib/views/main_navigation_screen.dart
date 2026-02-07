@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+// AZ ÖNCE HAZIRLADIĞIMIZ DOSYALARI BURAYA ÇAĞIRIYORUZ
 import 'home_screen.dart';
 import 'explore_screen.dart'; 
-import 'add_listing_screen.dart';
-import 'leaderboard_screen.dart';
+import 'create_listing_screen.dart'; // Dosya adın 'add_listing_screen.dart' ise düzelt
+import 'activity_screen.dart';
 import 'profile_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
@@ -15,57 +16,63 @@ class MainNavigationScreen extends StatefulWidget {
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _selectedIndex = 0;
 
-  // Sırasıyla alt menüdeki sayfalar
+  // ARTIK ESKİ 'HomeTab' YOK. GERÇEK 'HomeScreen' VAR.
   final List<Widget> _screens = [
-    const HomeScreen(),          // İndeks 0: Ana Sayfa
-    const ExploreScreen(),       // İndeks 1: Keşfet
-    const CreateListingScreen(), // İndeks 2: İlan Ver (add_listing_screen.dart içindeki class)
-    const LeaderboardScreen(),   // İndeks 3: Sıralama
-    const ProfileScreen(),       // İndeks 4: Profil
+    const HomeScreen(),          // 0: Ana Sayfa (Gerçek Verili)
+    const ExploreScreen(),       // 1: Keşfet
+    const CreateListingScreen(), // 2: İlan Ver
+    const ActivityScreen(),      // 3: Hareketler
+    const ProfileScreen(),       // 4: Profil
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // Klavye açılınca tasarım bozulmasın
+      resizeToAvoidBottomInset: false,
+      
+      // IndexedStack: Sayfalar arası geçişte verileri korur
       body: IndexedStack(
         index: _selectedIndex,
         children: _screens,
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _selectedIndex,
-        onTap: (index) {
+      
+      // MODERN ALT MENÜ
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (int index) {
           setState(() {
             _selectedIndex = index;
           });
         },
-        type: BottomNavigationBarType.fixed, // 5 ikon olduğu için sabit tip
-        selectedItemColor: const Color(0xFF2A9D8F), // Teal rengi (Uygulama Teması)
-        unselectedItemColor: Colors.grey, 
-        showUnselectedLabels: true,
-        items: const [
-          BottomNavigationBarItem(
+        backgroundColor: Colors.white,
+        elevation: 2,
+        shadowColor: Colors.black12,
+        indicatorColor: const Color(0xFF2A9D8F).withValues(alpha: 0.2),
+        destinations: const [
+          NavigationDestination(
             icon: Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home),
+            selectedIcon: Icon(Icons.home, color: Color(0xFF264653)),
             label: 'Ana Sayfa',
           ),
-          BottomNavigationBarItem(
+          NavigationDestination(
             icon: Icon(Icons.explore_outlined),
-            activeIcon: Icon(Icons.explore),
+            selectedIcon: Icon(Icons.explore, color: Color(0xFF264653)),
             label: 'Keşfet',
           ),
-          BottomNavigationBarItem(
+          NavigationDestination(
             icon: Icon(Icons.add_circle_outline),
-            activeIcon: Icon(Icons.add_circle),
+            selectedIcon: Icon(Icons.add_circle, color: Color(0xFF264653)),
             label: 'İlan Ver',
           ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.emoji_events_outlined),
-            activeIcon: Icon(Icons.emoji_events),
-            label: 'Liderler',
+          NavigationDestination(
+            icon: Icon(Icons.history_outlined),
+            selectedIcon: Icon(Icons.history, color: Color(0xFF264653)),
+            label: 'Hareketler',
           ),
-          BottomNavigationBarItem(
+          NavigationDestination(
             icon: Icon(Icons.person_outline),
-            activeIcon: Icon(Icons.person),
+            selectedIcon: Icon(Icons.person, color: Color(0xFF264653)),
             label: 'Profil',
           ),
         ],

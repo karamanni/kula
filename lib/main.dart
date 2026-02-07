@@ -12,7 +12,6 @@ import 'firebase_options.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    // Senin orijinal Firebase ayarlarını koruyoruz
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
@@ -33,32 +32,36 @@ class YardimseverApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => ListingProvider()),
       ],
       child: MaterialApp(
-        title: 'YARDIMSEVER',
+        title: 'Kula',
         debugShowCheckedModeBanner: false,
         
-        // --- MODERN TEMA AYARLARI ---
+        // --- TEMA AYARLARI ---
         theme: ThemeData(
           useMaterial3: true,
           scaffoldBackgroundColor: const Color(0xFFF9FAFB),
           
-          // Renk Paleti (Teal ve Hardal Uyumu)
           colorScheme: ColorScheme.fromSeed(
             seedColor: const Color(0xFF2A9D8F), 
             secondary: const Color(0xFFE9C46A), 
             surface: Colors.white,
-          ),
+          ), 
           
-          // AppBar Tasarımı
           appBarTheme: const AppBarTheme(
             backgroundColor: Colors.white,
             elevation: 0,
-            centerTitle: true,
-            titleTextStyle: TextStyle(color: Color(0xFF264653), fontWeight: FontWeight.bold, fontSize: 20),
+            centerTitle: false,
+            titleTextStyle: TextStyle(
+              color: Color(0xFF264653), 
+              fontWeight: FontWeight.bold, 
+              fontSize: 22
+            ),
             iconTheme: IconThemeData(color: Color(0xFF264653)),
-            scrolledUnderElevation: 0,
+            scrolledUnderElevation: 2,
           ),
           
-          // Buton Tasarımı
+          // SORUNLU OLAN 'cardTheme' KISMINI KALDIRDIK
+          // Kart tasarımlarını zaten widget'ların içinde (home_screen vb.) özel olarak yaptık.
+          
           elevatedButtonTheme: ElevatedButtonThemeData(
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF2A9D8F),
@@ -70,14 +73,12 @@ class YardimseverApp extends StatelessWidget {
             ),
           ),
           
-          // Metin Kutusu (Input) Tasarımı
-          inputDecorationTheme: InputDecorationTheme(
-            filled: true,
-            fillColor: Colors.white,
-            contentPadding: const EdgeInsets.all(16),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF2A9D8F), width: 2)),
+          navigationBarTheme: NavigationBarThemeData(
+            backgroundColor: Colors.white,
+            indicatorColor: const Color(0xFF2A9D8F).withValues(alpha: 0.2),
+            labelTextStyle: WidgetStateProperty.all(
+              const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+            ),
           ),
         ),
 
@@ -90,7 +91,7 @@ class YardimseverApp extends StatelessWidget {
         ],
         supportedLocales: const [Locale('en'), Locale('tr')],
         
-        // --- AKILLI YÖNLENDİRME ---
+        // --- YÖNLENDİRME ---
         home: const MainNavigationWrapper(),
       ),
     );

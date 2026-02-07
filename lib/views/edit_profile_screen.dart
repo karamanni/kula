@@ -11,11 +11,14 @@ class EditProfileScreen extends StatefulWidget {
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
   final _formKey = GlobalKey<FormState>();
+  
   late TextEditingController _nameController;
   late TextEditingController _phoneController;
   late TextEditingController _addressController;
   late TextEditingController _professionController;
   late TextEditingController _skillsController;
+
+  bool _isLoading = false;
 
   @override
   void initState() {
@@ -29,72 +32,210 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _addressController.dispose();
+    _professionController.dispose();
+    _skillsController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveProfile() async {
+    if (_formKey.currentState!.validate()) {
+      setState(() => _isLoading = true);
+      
+      try {
+        await context.read<AuthProvider>().updateProfile(
+          displayName: _nameController.text.trim(),
+          phoneNumber: _phoneController.text.trim(),
+          address: _addressController.text.trim(),
+          profession: _professionController.text.trim(),
+          skills: _skillsController.text.trim(),
+        );
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("Profil başarıyla güncellendi!")),
+          );
+          Navigator.pop(context);
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text("Hata oluştu: $e")),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final authProvider = context.read<AuthProvider>();
-    final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
+    // Tema Rengi
+    const Color primaryColor = Color(0xFF2A9D8F);
+
     return Scaffold(
-      appBar: AppBar(title: const Text("Profili Düzenle")),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              const CircleAvatar(radius: 50, child: Icon(Icons.camera_alt, size: 30)),
-              const SizedBox(height: 20),
-              TextFormField(
-                controller: _nameController,
-                decoration: const InputDecoration(labelText: "Ad Soyad", border: OutlineInputBorder()),
-                validator: (v) => v!.isEmpty ? "Boş bırakılamaz" : null,
-              ),
-              const SizedBox(height: 15),
-              TextFormField(
-                controller: _phoneController,
-                decoration: const InputDecoration(labelText: "Telefon Numarası", border: OutlineInputBorder()),
-                keyboardType: TextInputType.phone,
-              ),
-              const SizedBox(height: 15),
-              TextFormField(
-                controller: _professionController,
-                decoration: const InputDecoration(labelText: "Meslek", border: OutlineInputBorder()),
-              ),
-              const SizedBox(height: 15),
-              TextFormField(
-                controller: _skillsController,
-                decoration: const InputDecoration(labelText: "Beceriler (virgülle ayırın)", border: OutlineInputBorder(), hintText: "Marangozluk, Yazılım, Aşçılık..."),
-              ),
-              const SizedBox(height: 15),
-              TextFormField(
-                controller: _addressController,
-                decoration: const InputDecoration(labelText: "Adres", border: OutlineInputBorder()),
-                maxLines: 3,
-              ),
-              const SizedBox(height: 30),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white, padding: const EdgeInsets.all(15)),
-                  onPressed: () async {
-                    if (_formKey.currentState!.validate()) {
-                      await authProvider.updateProfile(
-                        displayName: _nameController.text,
-                        phoneNumber: _phoneController.text,
-                        address: _addressController.text,
-                        profession: _professionController.text,
-                        skills: _skillsController.text,
-                      );
-                      if (mounted) {
-                        messenger.showSnackBar(const SnackBar(content: Text("Profil Güncellendi!")));
-                        navigator.pop();
-                      }
-                    }
-                  },
-                  child: const Text("KAYDET VE GÜNCELLE", style: TextStyle(fontWeight: FontWeight.bold)),
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        title: const Text("Profili Düzenle"),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        centerTitle: true,
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: GestureDetector(
+        onTap: () => FocusScope.of(context).unfocus(), // Boşluğa tıklayınca klavyeyi kapat
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 1. AVATAR DÜZENLEME ALANI
+                Center(
+                  child: Stack(
+                    children: [
+                      CircleAvatar(
+                        radius: 60,
+                        backgroundColor: primaryColor.withValues(alpha: 0.1),
+                        child: Text(
+                          _nameController.text.isNotEmpty 
+                              ? _nameController.text[0].toUpperCase() 
+                              : "K",
+                          style: const TextStyle(fontSize: 40, fontWeight: FontWeight.bold, color: primaryColor),
+                        ),
+                      ),
+                      Positioned(
+                        bottom: 0,
+                        right: 0,
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: primaryColor,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 3),
+                          ),
+                          child: const Icon(Icons.camera_alt, color: Colors.white, size: 20),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                
+                const SizedBox(height: 30),
+
+                // 2. KİŞİSEL BİLGİLER
+                const Text("Kişisel Bilgiler", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF264653))),
+                const SizedBox(height: 16),
+                
+                _buildModernTextField(
+                  controller: _nameController,
+                  label: "Ad Soyad",
+                  icon: Icons.person_outline,
+                ),
+                const SizedBox(height: 16),
+                _buildModernTextField(
+                  controller: _phoneController,
+                  label: "Telefon Numarası",
+                  icon: Icons.phone_outlined,
+                  inputType: TextInputType.phone,
+                ),
+
+                const SizedBox(height: 30),
+
+                // 3. KARİYER VE YETENEKLER
+                const Text("Kariyer & Yetenekler", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF264653))),
+                const SizedBox(height: 16),
+
+                _buildModernTextField(
+                  controller: _professionController,
+                  label: "Meslek",
+                  icon: Icons.work_outline,
+                ),
+                const SizedBox(height: 16),
+                _buildModernTextField(
+                  controller: _skillsController,
+                  label: "Yetenekler (Virgülle ayırın)",
+                  hint: "Örn: Marangozluk, Yazılım, Tamirat...",
+                  icon: Icons.star_outline,
+                ),
+
+                const SizedBox(height: 30),
+
+                // 4. ADRES
+                const Text("Konum", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF264653))),
+                const SizedBox(height: 16),
+                _buildModernTextField(
+                  controller: _addressController,
+                  label: "Adres",
+                  icon: Icons.location_on_outlined,
+                  maxLines: 3,
+                ),
+
+                const SizedBox(height: 40),
+
+                // 5. KAYDET BUTONU
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: ElevatedButton(
+                    onPressed: _isLoading ? null : _saveProfile,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryColor,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                    child: _isLoading 
+                        ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                        : const Text("DEĞİŞİKLİKLERİ KAYDET", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  ),
+                ),
+                const SizedBox(height: 20),
+              ],
+            ),
           ),
+        ),
+      ),
+    );
+  }
+
+  // MODERN INPUT WIDGET'I (CreateListing ile aynı tasarım dili)
+  Widget _buildModernTextField({
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    String? hint,
+    TextInputType inputType = TextInputType.text,
+    int maxLines = 1,
+  }) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: inputType,
+      maxLines: maxLines,
+      validator: (val) => val!.isEmpty ? "$label boş bırakılamaz" : null,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        alignLabelWithHint: true, // Çok satırlı ise ikonu yukarı hizalar
+        prefixIcon: maxLines > 1 
+            ? Padding(padding: const EdgeInsets.only(bottom: 40), child: Icon(icon, color: Colors.grey))
+            : Icon(icon, color: Colors.grey),
+        filled: true,
+        fillColor: Colors.grey.shade50,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16), 
+          borderSide: const BorderSide(color: Color(0xFF2A9D8F), width: 1.5),
         ),
       ),
     );

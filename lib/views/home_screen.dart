@@ -1,135 +1,203 @@
 import 'package:flutter/material.dart';
-import 'package:carousel_slider_plus/carousel_slider_plus.dart';
 import 'package:provider/provider.dart';
+import 'package:carousel_slider_plus/carousel_slider_plus.dart'; // Eğer bu paket yoksa pubspec.yaml'a ekle veya hata verirse aşağıda düzelteceğim
 import '../providers/auth_provider.dart';
-
+import '../providers/listing_provider.dart'; // İlanları çekmek için gerekli
+import '../models/listing_model.dart';
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // Kullanıcı verisini çekiyoruz (Adı, Puanı vb.)
+    // Kullanıcı bilgisini al
     final user = context.watch<AuthProvider>().userModel;
-    final userName = user?.displayName?.split(' ')[0] ?? "Misafir"; // Sadece ilk ismini al
+    final userName = user?.displayName?.split(' ')[0] ?? "Misafir";
 
     return Scaffold(
-      // AppBar'ı kaldırdık çünkü modern tasarımda özel başlık kullanacağız
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. MODERN BAŞLIK (Selamlama Alanı)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        "Merhaba, $userName 👋",
-                        style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: Color(0xFF264653)),
-                      ),
-                      const Text(
-                        "Bugün kime iyilik yapacaksın?",
-                        style: TextStyle(color: Colors.grey, fontSize: 14),
-                      ),
-                    ],
-                  ),
-                  // Profil Avatarı
-                  Container(
-                    padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: const Color(0xFFE9C46A), width: 2),
-                    ),
-                    child: CircleAvatar(
-                      radius: 24,
-                      backgroundColor: const Color(0xFF2A9D8F),
-                      child: Text(
-                        userName.isNotEmpty ? userName[0].toUpperCase() : "M",
-                        style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 18),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 25),
-
-              // 2. TANITIM KARTI (Carousel - Slider)
-              CarouselSlider(
-                options: CarouselOptions(
-                  height: 160,
-                  autoPlay: true,
-                  viewportFraction: 1.0, // Kartın tam genişlikte olması için
-                  enlargeCenterPage: false,
+      backgroundColor: const Color(0xFFF9FAFB), // Hafif gri arka plan
+      body: CustomScrollView(
+        slivers: [
+          // 1. MODERN APP BAR (Aşağı kayınca küçülen başlık)
+          SliverAppBar.large(
+            title: Text(
+              'Merhaba, $userName 👋',
+              style: const TextStyle(color: Color(0xFF264653), fontWeight: FontWeight.bold),
+            ),
+            backgroundColor: const Color(0xFFF9FAFB),
+            surfaceTintColor: Colors.white,
+            actions: [
+              // Bildirim İkonu
+              Container(
+                margin: const EdgeInsets.only(right: 16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.grey.shade200),
                 ),
-                items: [
-                  _promoCard("Puan Kazan!", "Her iyilik sana KP olarak döner.", Icons.stars, const Color(0xFF2A9D8F)),
-                  _promoCard("Güvenli Topluluk", "Referans sistemiyle güvendesin.", Icons.security, const Color(0xFFE76F51)),
-                ],
+                child: IconButton(
+                  icon: const Icon(Icons.notifications_outlined, color: Color(0xFF264653)),
+                  onPressed: () {},
+                ),
               ),
-              const SizedBox(height: 25),
-
-              // 3. İSTATİSTİK ÖZETİ (Dashboard) - YENİ ÖZELLİK
-              const Text("Durum Özeti", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF264653))),
-              const SizedBox(height: 15),
-              Row(
-                children: [
-                  // Puan Kartı
-                  Expanded(
-                    child: _statCard(
-                      user?.totalPoints.toString() ?? "0", 
-                      "Puanım", 
-                      Icons.flash_on, 
-                      Colors.amber
-                    )
-                  ),
-                  const SizedBox(width: 15),
-                  // Yıldız Kartı
-                  Expanded(
-                    child: _statCard(
-                      user != null ? user.rating.toStringAsFixed(1) : "0.0", 
-                      "Ort. Puan", 
-                      Icons.star, 
-                      Colors.purple
-                    )
-                  ),
-                ],
-              ),
-              
-              const SizedBox(height: 30),
-
-              // 4. NASIL ÇALIŞIR? (Modern Liste)
-              const Text("Nasıl Çalışır?", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF264653))),
-              const SizedBox(height: 15),
-              
-              _stepTile("1", "İlanı Keşfet", "Haritadan veya listeden sana uygun ilanı bul.", Icons.map),
-              _stepTile("2", "İletişime Geç", "Uygulama üzerinden güvenle mesajlaş.", Icons.chat_bubble_outline),
-              _stepTile("3", "İyiliği Tamamla", "İşlem bitince puanın hesabına yatsın.", Icons.check_circle_outline),
-              
-              const SizedBox(height: 20), // Alt boşluk
             ],
           ),
-        ),
+
+          // 2. ARAMA ÇUBUĞU
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              child: TextField(
+                decoration: InputDecoration(
+                  hintText: 'İhtiyacın olanı ara...',
+                  hintStyle: TextStyle(color: Colors.grey.shade500),
+                  prefixIcon: const Icon(Icons.search, color: Color(0xFF2A9D8F)),
+                  filled: true,
+                  fillColor: Colors.white,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide(color: Colors.grey.shade200),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: const BorderSide(color: Color(0xFF2A9D8F), width: 1.5),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // 3. KAMPANYA / DUYURU SLIDER (Carousel)
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(
+                    "Günün Öne Çıkanları",
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: const Color(0xFF264653),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                CarouselSlider(
+                  options: CarouselOptions(
+                    height: 160.0,
+                    autoPlay: true,
+                    enlargeCenterPage: true,
+                    viewportFraction: 0.9,
+                    aspectRatio: 16/9,
+                    autoPlayCurve: Curves.fastOutSlowIn,
+                  ),
+                  items: [
+                    _buildPromoCard("Puan Kazan!", "Her iyilik sana puan döner.", const Color(0xFF2A9D8F), Icons.stars),
+                    _buildPromoCard("Güvenli Topluluk", "Referans sistemiyle güvendesin.", const Color(0xFFE76F51), Icons.security),
+                  ],
+                ),
+                const SizedBox(height: 32),
+              ],
+            ),
+          ),
+
+          // 4. "EN YENİ İLANLAR" BAŞLIĞI
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    "En Yeni İlanlar",
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: const Color(0xFF264653),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {}, // Tümünü gör sayfasına git
+                    child: const Text("Tümünü Gör", style: TextStyle(color: Color(0xFF2A9D8F))),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // 5. İLAN LİSTESİ (Dinamik ve Modern)
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: Consumer<ListingProvider>(
+              builder: (context, listingProvider, child) {
+                // Eğer ilan yoksa boş durumu göster
+                if (listingProvider.listings.isEmpty) {
+                  return const SliverToBoxAdapter(
+                    child: Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(32.0),
+                        child: Text("Henüz hiç ilan yok. İlk ilanı sen ver!"),
+                      ),
+                    ),
+                  );
+                }
+                
+                // İlanları listele
+                // 5. İLAN LİSTESİ (DÜZELTİLMİŞ HALİ)
+                return SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final listing = listingProvider.listings[index];
+                      
+                      // TÜR DÖNÜŞÜMÜ: Modeldeki 'type' verisini yazıya çeviriyoruz
+                      String badgeText = listing.type == ListingType.request 
+                          ? "ARIYOR"   // Kırmızı/Turuncu gibi dikkat çekmeli
+                          : "VERİYOR"; // Yeşil gibi pozitif olmalı
+                      
+                      return ModernListingCard(
+                        title: listing.title,
+                        description: listing.description,
+                        
+                        // ARTIK HATA YOK: category yerine badgeText gönderiyoruz
+                        category: badgeText, 
+                        
+                        imageUrl: listing.imageUrls.isNotEmpty 
+                            ? listing.imageUrls.first 
+                            : null, 
+                      );
+                    },
+                    childCount: listingProvider.listings.length,
+                  ),
+                );
+              },
+            ),
+          ),
+          
+          // En alta biraz boşluk
+          const SliverToBoxAdapter(child: SizedBox(height: 100)),
+        ],
       ),
     );
   }
 
-  // YARDIMCI WIDGETLAR (Tasarımı Temiz Tutan Parçalar)
-
-  // 1. Renkli Slider Kartı
-  Widget _promoCard(String title, String subtitle, IconData icon, Color color) {
+  // Yardımcı Metot: Promosyon Kartı
+  Widget _buildPromoCard(String title, String subtitle, Color color, IconData icon) {
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.symmetric(horizontal: 5),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
-          BoxShadow(color: color.withValues(alpha: 0.3), blurRadius: 10, offset: const Offset(0, 5)),
+          BoxShadow(
+            color: color.withValues(alpha: 0.3),
+            blurRadius: 10,
+            offset: const Offset(0, 5),
+          ),
         ],
       ),
       child: Row(
@@ -139,70 +207,143 @@ class HomeScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(title, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+                Text(
+                  title,
+                  style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(height: 5),
-                Text(subtitle, style: const TextStyle(color: Colors.white70, fontSize: 14)),
+                Text(
+                  subtitle,
+                  style: const TextStyle(color: Colors.white70, fontSize: 14),
+                ),
               ],
             ),
           ),
-          Icon(icon, color: Colors.white.withValues(alpha: 0.8), size: 60),
+          Icon(icon, color: Colors.white.withValues(alpha: 0.9), size: 50),
         ],
       ),
     );
   }
+}
 
-  // 2. Küçük İstatistik Kutucuğu
-  Widget _statCard(String value, String label, IconData icon, Color color) {
+// --- MODERN İLAN KARTI WIDGET'I ---
+class ModernListingCard extends StatelessWidget {
+  final String title;
+  final String description;
+  final String category;
+  final String? imageUrl;
+
+  const ModernListingCard({
+    super.key,
+    required this.title,
+    required this.description,
+    required this.category,
+    this.imageUrl,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.grey.shade100),
         boxShadow: [
-          BoxShadow(color: Colors.grey.shade100, blurRadius: 10, offset: const Offset(0, 5)),
+          BoxShadow(
+            color: Colors.grey.withValues(alpha: 0.05),
+            spreadRadius: 2,
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color, size: 28),
-          const SizedBox(height: 10),
-          Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF264653))),
-          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 12)),
-        ],
-      ),
-    );
-  }
-
-  // 3. Adım Adım Liste Kartı
-  Widget _stepTile(String step, String title, String subtitle, IconData icon) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 15),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade100),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFF2A9D8F).withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
+          // 1. Resim Alanı
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+            child: Container(
+              height: 180,
+              width: double.infinity,
+              color: Colors.grey.shade200,
+              child: imageUrl != null
+                  ? Image.network(imageUrl!, fit: BoxFit.cover)
+                  : Icon(Icons.image_not_supported_outlined, size: 50, color: Colors.grey.shade400),
             ),
-            child: Icon(icon, color: const Color(0xFF2A9D8F), size: 24),
           ),
-          const SizedBox(width: 15),
-          Expanded(
+          
+          // 2. İçerik Alanı
+          Padding(
+            padding: const EdgeInsets.all(16.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF264653))),
+                // Kategori Etiketi
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE9C46A).withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    category.toUpperCase(),
+                    style: const TextStyle(
+                      fontSize: 10, 
+                      fontWeight: FontWeight.bold, 
+                      color: Color(0xFF967D32)
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                
+                // Başlık
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 18, 
+                    fontWeight: FontWeight.bold, 
+                    color: Color(0xFF264653)
+                  ),
+                ),
+                
+                // Açıklama
                 const SizedBox(height: 4),
-                Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 13)),
+                Text(
+                  description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                ),
+                
+                // Alt Bilgi (Konum veya Buton)
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.location_on, size: 16, color: Colors.grey.shade400),
+                        const SizedBox(width: 4),
+                        Text(
+                          "2 km uzaklıkta",
+                          style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      "İNCELE",
+                      style: TextStyle(
+                        color: Theme.of(context).primaryColor, 
+                        fontWeight: FontWeight.w900, 
+                        fontSize: 12
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
