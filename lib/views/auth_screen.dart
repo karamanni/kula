@@ -1,108 +1,181 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+// Alias'ı kaldırdık, doğrudan paketi çağırıyoruz
+import 'package:google_sign_in/google_sign_in.dart'; 
 import '../services/database_service.dart';
 import '../models/user_model.dart';
 
-class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key});
+class AuthProvider with ChangeNotifier {
+  final DatabaseService _dbService = DatabaseService();
+  UserModel? _userModel;
 
-  @override
-  State<AuthScreen> createState() => _AuthScreenState();
-}
+  // Standart tanımlama
+  final GoogleSignIn _googleSignIn = GoogleSignIn();
 
-class _AuthScreenState extends State<AuthScreen> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  final _nameController = TextEditingController();
-  bool _isLogin = true; // Giriş mi yoksa Kayıt mı modu?
+  UserModel? get userModel => _userModel;
+  UserModel? get user => _userModel; 
+  bool get isAuthenticated => FirebaseAuth.instance.currentUser != null;
+  int get points => _userModel?.totalPoints ?? 0;
+  bool get isProfileComplete => _userModel?.isProfileComplete ?? false;
 
-  Future<void> _submit() async {
-    try {
-      if (_isLogin) {
-        // GİRİŞ YAP
-        await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: _emailController.text.trim(),
-          password: _passwordController.text.trim(),
-        );
-      } else {
-        // KAYIT OL
-        UserCredential res = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-          email: _emailController.text.trim(),
-          password: _passwordController.text.trim(),
-        );
-        
-        // Firebase Auth'a kaydedince, bizim 'users' koleksiyonuna da profil oluşturuyoruz
-        final newUser = UserModel(
-          uid: res.user!.uid,
-          displayName: _nameController.text.trim(),
-          email: _emailController.text.trim(),
-          totalPoints: 50, // Hoş geldin puanı
-          rating: 5.0,
-          totalRatings: 0,
-        );
-        await DatabaseService().createUser(newUser);
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Hata: ${e.toString()}"), backgroundColor: Colors.red),
-        );
+  AuthProvider() { FirebaseAuth.instance.authStateChanges().listen(_onStateChanged); }
+
+  Future<void> _onStateChanged(User? u) async {
+    if (u != null) {
+      _userModel = await _dbService.getUser(u.uid);
+      notifyListeners();
+    } else { 
+      _userModel = null; 
+      notifyListeners(); 
+    }
+  }
+
+  // Profil güncellemelerini anında yansıtmak için
+  Future<void> reloadUser() async {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser != null) {
+      UserModel? freshUser = await _dbService.getUser(currentUser.uid);
+      if (freshUser != null) {
+        _userModel = freshUser;
+        notifyListeners(); 
       }
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.volunteer_activism, size: 80, color: Color(0xFF2A9D8F)),
-              const SizedBox(height: 16),
-              const Text("YARDIMSEVER", style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Color(0xFF2A9D8F))),
-              const Text("İyilik Paylaştıkça Çoğalır", style: TextStyle(color: Colors.grey)),
-              const SizedBox(height: 48),
-              if (!_isLogin) 
-                _buildTextField(_nameController, "Ad Soyad", Icons.person),
-              const SizedBox(height: 16),
-              _buildTextField(_emailController, "E-posta", Icons.email),
-              const SizedBox(height: 16),
-              _buildTextField(_passwordController, "Şifre", Icons.lock, isObscure: true),
-              const SizedBox(height: 32),
-              ElevatedButton(
-                onPressed: _submit,
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 55),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                ),
-                child: Text(_isLogin ? "GİRİŞ YAP" : "KAYIT OL"),
-              ),
-              TextButton(
-                onPressed: () => setState(() => _isLogin = !_isLogin),
-                child: Text(_isLogin ? "Hesabın yok mu? Kayıt Ol" : "Zaten üye misin? Giriş Yap"),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  // --- GOOGLE İLE GİRİŞ FONKSİYONU ---
+  Future<bool> signInWithGoogle() async {
+    try {
+      final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
+      
+      if (googleUser == null) return false; 
+
+      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+      
+      final AuthCredential credential = GoogleAuthProvider.credential(
+        accessToken: null, 
+        idToken: googleAuth.idToken,
+      );
+
+      UserCredential userCredential = await FirebaseAuth.instance.signInWithCredential(credential);
+      User? curUser = userCredential.user;
+
+      if (curUser != null) {
+        UserModel? existingUser = await _dbService.getUser(curUser.uid);
+
+        if (existingUser == null) {
+          String displayName = curUser.displayName ?? "İsimsiz Kullanıcı";
+          String newRefCode = _dbService.generateReferralCode(curUser.email!); 
+
+          _userModel = UserModel(
+            uid: curUser.uid,
+            email: curUser.email!,
+            displayName: displayName,
+            profileImageUrl: curUser.photoURL,
+            referralCode: newRefCode, 
+            totalPoints: 20, 
+            isProfileComplete: false,
+          );
+          
+          await _dbService.saveUser(_userModel!);
+        } else {
+          _userModel = existingUser;
+        }
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      debugPrint("Google Sign In Hatası: $e");
+      return false; 
+    }
+    return false;
   }
 
-  Widget _buildTextField(TextEditingController controller, String label, IconData icon, {bool isObscure = false}) {
-    return TextField(
-      controller: controller,
-      obscureText: isObscure,
-      decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon, color: const Color(0xFF2A9D8F)),
-        filled: true,
-        fillColor: Colors.grey[100],
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-      ),
-    );
+  Future<void> signIn(String email, String password) async { 
+    await FirebaseAuth.instance.signInWithEmailAndPassword(email: email, password: password); 
+  }
+
+  Future<void> signUpWithInfo(String email, String password, String name, {String? invitedByCode}) async {
+    UserCredential r = await FirebaseAuth.instance.createUserWithEmailAndPassword(email: email, password: password);
+    
+    if (r.user != null) {
+      int initialPoints = (invitedByCode != null && invitedByCode.isNotEmpty) ? 30 : 20;
+
+      _userModel = UserModel(
+        uid: r.user!.uid, 
+        email: email, 
+        displayName: name, 
+        totalPoints: initialPoints, 
+        referralCode: _dbService.generateReferralCode(email), 
+      );
+
+      await _dbService.saveUser(_userModel!);
+
+      if (invitedByCode != null && invitedByCode.isNotEmpty) {
+        await _dbService.rewardReferrer(invitedByCode, 20);
+      }
+
+      notifyListeners();
+    }
+  }
+
+  Future<void> updateProfile({
+    required String displayName, 
+    required String phoneNumber, 
+    required String address, 
+    required String profession, 
+    required String skills
+  }) async {
+    if (_userModel != null) {
+      int bonus = !_userModel!.isProfileComplete ? 80 : 0;
+      
+      _userModel = UserModel(
+        uid: _userModel!.uid, 
+        email: _userModel!.email, 
+        displayName: displayName, 
+        phoneNumber: phoneNumber, 
+        // address: address, // Modelde address alanı olmadığı için kullanılmıyor
+        // profession ve skills modelde olmadığı için şimdilik education'a ekliyoruz veya yoksayıyoruz
+        education: profession, 
+        totalPoints: _userModel!.totalPoints + bonus, 
+        isProfileComplete: true,
+        referralCode: _userModel!.referralCode, 
+        
+        // Diğer verileri koru
+        profileImageUrl: _userModel!.profileImageUrl,
+        rating: _userModel!.rating,
+        
+        // 🔴 ESKİSİ: totalRatings: _userModel!.ratingCount
+        // 🟢 YENİSİ (DÜZELTİLDİ):
+        ratingCount: _userModel!.ratingCount, 
+        
+        kulaScore: _userModel!.kulaScore,
+        successfulHelps: _userModel!.successfulHelps,
+        successfulSupports: _userModel!.successfulSupports,
+        badges: _userModel!.badges,
+        penaltyCount: _userModel!.penaltyCount,
+        canPostListing: _userModel!.canPostListing,
+        location: _userModel!.location,
+        accountStatus: _userModel!.accountStatus,
+        age: _userModel!.age,
+        gender: _userModel!.gender,
+        reservedPoints: _userModel!.reservedPoints,
+      );
+      
+      await _dbService.saveUser(_userModel!);
+      notifyListeners();
+    }
+  }
+
+  Future<void> signOut() async { 
+    await _googleSignIn.signOut(); 
+    await FirebaseAuth.instance.signOut(); 
+    notifyListeners(); 
+  }
+  
+  void addDailyPoint() async { 
+    if (_userModel != null) { 
+      await _dbService.updatePoints(_userModel!.uid, _userModel!.totalPoints + 1); 
+      _onStateChanged(FirebaseAuth.instance.currentUser); 
+    } 
   }
 }

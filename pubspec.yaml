@@ -11,20 +11,26 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  intl: 0.20.2  # SDK'nın şart koştuğu versiyon
+  intl: 0.20.2
   firebase_core: ^4.4.0
   firebase_auth: ^6.1.4
   cloud_firestore: ^6.1.2
   firebase_storage: ^13.0.6
   firebase_messaging: ^16.1.1
-  google_sign_in: ^7.2.0
+  google_sign_in: ^6.2.1
   provider: ^6.1.5
   uuid: ^4.2.1
   google_maps_flutter: ^2.14.0
   geolocator: ^14.0.2
   cupertino_icons: ^1.0.6
   carousel_slider_plus: ^7.1.1
-
+  image_picker: ^1.0.7
+  flutter_image_compress: ^2.1.0
+  path_provider: ^2.1.2 # Geçici dosya yolu için gerekli
+  path: ^1.9.1
+  url_launcher: ^6.3.2
+  share_plus: ^12.0.1
+  
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -33,3 +39,6 @@ dev_dependencies:
 flutter:
   generate: true
   uses-material-design: true
+
+  assets:
+    - assets/images/

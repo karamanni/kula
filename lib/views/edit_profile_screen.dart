@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
+import '../models/user_model.dart';
+import '../services/database_service.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -12,232 +14,248 @@ class EditProfileScreen extends StatefulWidget {
 class _EditProfileScreenState extends State<EditProfileScreen> {
   final _formKey = GlobalKey<FormState>();
   
+  // Kontrolcüler
   late TextEditingController _nameController;
   late TextEditingController _phoneController;
-  late TextEditingController _addressController;
-  late TextEditingController _professionController;
-  late TextEditingController _skillsController;
-
-  bool _isLoading = false;
+  late TextEditingController _ageController;
+  late TextEditingController _educationController;
+  late TextEditingController _skillsController; // Yeni
+  late TextEditingController _addressController; // Yeni
+  
+  String? _selectedGender;
+  final List<String> _genders = ["Erkek", "Kadın", "Belirtmek İstemiyorum"];
 
   @override
   void initState() {
     super.initState();
     final user = context.read<AuthProvider>().userModel;
-    _nameController = TextEditingController(text: user?.displayName);
-    _phoneController = TextEditingController(text: user?.phoneNumber);
-    _addressController = TextEditingController(text: user?.address);
-    _professionController = TextEditingController(text: user?.profession);
-    _skillsController = TextEditingController(text: user?.skills.join(', '));
+    
+    // Mevcut verileri form alanlarına doldur
+    _nameController = TextEditingController(text: user?.displayName ?? "");
+    _phoneController = TextEditingController(text: user?.phoneNumber ?? "");
+    _ageController = TextEditingController(text: user?.age ?? "");
+    _educationController = TextEditingController(text: user?.education ?? "");
+    _addressController = TextEditingController(text: user?.address ?? "");
+    
+    // Becerileri virgülle ayrılmış metne dönüştür
+    _skillsController = TextEditingController(
+      text: user?.skills != null ? user!.skills.join(", ") : ""
+    );
+    
+    _selectedGender = user?.gender;
   }
 
   @override
   void dispose() {
     _nameController.dispose();
     _phoneController.dispose();
-    _addressController.dispose();
-    _professionController.dispose();
+    _ageController.dispose();
+    _educationController.dispose();
     _skillsController.dispose();
+    _addressController.dispose();
     super.dispose();
-  }
-
-  Future<void> _saveProfile() async {
-    if (_formKey.currentState!.validate()) {
-      setState(() => _isLoading = true);
-      
-      try {
-        await context.read<AuthProvider>().updateProfile(
-          displayName: _nameController.text.trim(),
-          phoneNumber: _phoneController.text.trim(),
-          address: _addressController.text.trim(),
-          profession: _professionController.text.trim(),
-          skills: _skillsController.text.trim(),
-        );
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Profil başarıyla güncellendi!")),
-          );
-          Navigator.pop(context);
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Hata oluştu: $e")),
-          );
-        }
-      } finally {
-        if (mounted) setState(() => _isLoading = false);
-      }
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    // Tema Rengi
-    const Color primaryColor = Color(0xFF2A9D8F);
-
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text("Profili Düzenle"),
+        title: const Text("Profil Bilgilerim", style: TextStyle(color: Color(0xFF264653), fontWeight: FontWeight.bold)),
         backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.pop(context),
-        ),
+        elevation: 0,
+        iconTheme: const IconThemeData(color: Color(0xFF264653)),
       ),
-      body: GestureDetector(
-        onTap: () => FocusScope.of(context).unfocus(), // Boşluğa tıklayınca klavyeyi kapat
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          children: [
+            const Text(
+              "Bilgilerinizi düzenlemek için alanlara dokunun.",
+              style: TextStyle(color: Colors.grey, fontSize: 13),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+
+            // --- TEMEL BİLGİLER ---
+            _buildFieldTitle("Ad Soyad"),
+            TextFormField(
+              controller: _nameController,
+              decoration: _inputDecoration("İsim giriniz", Icons.person_outline),
+              validator: (v) => v!.isEmpty ? "Lütfen isim girin" : null,
+            ),
+            const SizedBox(height: 20),
+
+            _buildFieldTitle("Telefon Numarası"),
+            TextFormField(
+              controller: _phoneController,
+              decoration: _inputDecoration("05xx xxx xx xx", Icons.phone_outlined),
+              keyboardType: TextInputType.phone,
+            ),
+            const SizedBox(height: 20),
+
+            Row(
               children: [
-                // 1. AVATAR DÜZENLEME ALANI
-                Center(
-                  child: Stack(
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      CircleAvatar(
-                        radius: 60,
-                        backgroundColor: primaryColor.withValues(alpha: 0.1),
-                        child: Text(
-                          _nameController.text.isNotEmpty 
-                              ? _nameController.text[0].toUpperCase() 
-                              : "K",
-                          style: const TextStyle(fontSize: 40, fontWeight: FontWeight.bold, color: primaryColor),
-                        ),
-                      ),
-                      Positioned(
-                        bottom: 0,
-                        right: 0,
-                        child: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: primaryColor,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 3),
-                          ),
-                          child: const Icon(Icons.camera_alt, color: Colors.white, size: 20),
-                        ),
+                      _buildFieldTitle("Yaş"),
+                      TextFormField(
+                        controller: _ageController,
+                        decoration: _inputDecoration("Yaş", Icons.cake_outlined),
+                        keyboardType: TextInputType.number,
                       ),
                     ],
                   ),
                 ),
-                
-                const SizedBox(height: 30),
-
-                // 2. KİŞİSEL BİLGİLER
-                const Text("Kişisel Bilgiler", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF264653))),
-                const SizedBox(height: 16),
-                
-                _buildModernTextField(
-                  controller: _nameController,
-                  label: "Ad Soyad",
-                  icon: Icons.person_outline,
-                ),
-                const SizedBox(height: 16),
-                _buildModernTextField(
-                  controller: _phoneController,
-                  label: "Telefon Numarası",
-                  icon: Icons.phone_outlined,
-                  inputType: TextInputType.phone,
-                ),
-
-                const SizedBox(height: 30),
-
-                // 3. KARİYER VE YETENEKLER
-                const Text("Kariyer & Yetenekler", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF264653))),
-                const SizedBox(height: 16),
-
-                _buildModernTextField(
-                  controller: _professionController,
-                  label: "Meslek",
-                  icon: Icons.work_outline,
-                ),
-                const SizedBox(height: 16),
-                _buildModernTextField(
-                  controller: _skillsController,
-                  label: "Yetenekler (Virgülle ayırın)",
-                  hint: "Örn: Marangozluk, Yazılım, Tamirat...",
-                  icon: Icons.star_outline,
-                ),
-
-                const SizedBox(height: 30),
-
-                // 4. ADRES
-                const Text("Konum", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF264653))),
-                const SizedBox(height: 16),
-                _buildModernTextField(
-                  controller: _addressController,
-                  label: "Adres",
-                  icon: Icons.location_on_outlined,
-                  maxLines: 3,
-                ),
-
-                const SizedBox(height: 40),
-
-                // 5. KAYDET BUTONU
-                SizedBox(
-                  width: double.infinity,
-                  height: 56,
-                  child: ElevatedButton(
-                    onPressed: _isLoading ? null : _saveProfile,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryColor,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    ),
-                    child: _isLoading 
-                        ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                        : const Text("DEĞİŞİKLİKLERİ KAYDET", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildFieldTitle("Cinsiyet"),
+                      DropdownButtonFormField<String>(
+                        initialValue: _selectedGender,
+                        decoration: _inputDecoration("Seç", Icons.wc_outlined),
+                        items: _genders.map((g) => DropdownMenuItem(value: g, child: Text(g, style: const TextStyle(fontSize: 14)))).toList(),
+                        onChanged: (val) => setState(() => _selectedGender = val),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 20),
               ],
             ),
-          ),
+            const SizedBox(height: 20),
+
+            // --- EĞİTİM VE BECERİ ---
+            _buildFieldTitle("Eğitim Durumu"),
+            TextFormField(
+              controller: _educationController,
+              decoration: _inputDecoration("Üniversite, Lise vb.", Icons.school_outlined),
+            ),
+            const SizedBox(height: 20),
+
+            _buildFieldTitle("Yetenekler / Beceriler"),
+            TextFormField(
+              controller: _skillsController,
+              decoration: _inputDecoration("Örn: Boya, Tamirat, İngilizce (Virgül ile ayırın)", Icons.build_outlined),
+              maxLines: 2,
+            ),
+            const SizedBox(height: 20),
+
+            // --- ADRES ---
+            _buildFieldTitle("Adres"),
+            TextFormField(
+              controller: _addressController,
+              decoration: _inputDecoration("Şehir, İlçe, Mahalle...", Icons.location_on_outlined),
+              maxLines: 2,
+            ),
+            const SizedBox(height: 40),
+
+            // KAYDET BUTONU
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF2A9D8F),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                elevation: 2,
+              ),
+              onPressed: _saveAllData,
+              child: const Text("TÜMÜNÜ KAYDET", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            ),
+            const SizedBox(height: 40),
+          ],
         ),
       ),
     );
   }
 
-  // MODERN INPUT WIDGET'I (CreateListing ile aynı tasarım dili)
-  Widget _buildModernTextField({
-    required TextEditingController controller,
-    required String label,
-    required IconData icon,
-    String? hint,
-    TextInputType inputType = TextInputType.text,
-    int maxLines = 1,
-  }) {
-    return TextFormField(
-      controller: controller,
-      keyboardType: inputType,
-      maxLines: maxLines,
-      validator: (val) => val!.isEmpty ? "$label boş bırakılamaz" : null,
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        alignLabelWithHint: true, // Çok satırlı ise ikonu yukarı hizalar
-        prefixIcon: maxLines > 1 
-            ? Padding(padding: const EdgeInsets.only(bottom: 40), child: Icon(icon, color: Colors.grey))
-            : Icon(icon, color: Colors.grey),
-        filled: true,
-        fillColor: Colors.grey.shade50,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16), 
-          borderSide: const BorderSide(color: Color(0xFF2A9D8F), width: 1.5),
-        ),
-      ),
+  // Kayıt Fonksiyonu
+  Future<void> _saveAllData() async {
+    if (_formKey.currentState!.validate()) {
+      final auth = context.read<AuthProvider>();
+      final user = auth.userModel;
+      
+      if (user != null) {
+        // Becerileri string listesine çevir
+        List<String> skillsList = _skillsController.text
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+
+        final updatedUser = UserModel(
+          uid: user.uid,
+          email: user.email,
+          referralCode: user.referralCode,
+          displayName: _nameController.text.trim(),
+          phoneNumber: _phoneController.text.trim(),
+          age: _ageController.text.trim(),
+          gender: _selectedGender,
+          education: _educationController.text.trim(),
+          address: _addressController.text.trim(), // Adres eklendi
+          skills: skillsList, // Beceriler eklendi
+          
+          // Sabit kalması gereken diğer veriler
+          profileImageUrl: user.profileImageUrl,
+          totalPoints: user.totalPoints,
+          rating: user.rating,
+          ratingCount: user.ratingCount,
+          kulaScore: user.kulaScore,
+          location: user.location,
+          accountStatus: user.accountStatus,
+          badges: user.badges,
+          canPostListing: user.canPostListing,
+          penaltyCount: user.penaltyCount,
+          successfulHelps: user.successfulHelps,
+          successfulSupports: user.successfulSupports,
+          reservedPoints: user.reservedPoints,
+          isProfileComplete: true,
+        );
+
+        // Veritabanına kaydet
+        await DatabaseService().saveUser(updatedUser);
+
+        if (!mounted) return;
+
+        // Provider'ı yenile
+        await auth.reloadUser();
+
+        // Navigasyon kontrolü
+        if (!context.mounted) return;
+
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Profil bilgileriniz başarıyla güncellendi!"),
+            backgroundColor: Color(0xFF2A9D8F),
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _buildFieldTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8, left: 4),
+      child: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF264653))),
+    );
+  }
+
+  InputDecoration _inputDecoration(String hint, IconData icon) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
+      prefixIcon: Icon(icon, color: const Color(0xFF2A9D8F), size: 20),
+      filled: true,
+      fillColor: Colors.grey.shade50,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade200)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade200)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF2A9D8F), width: 1.5)),
     );
   }
 }

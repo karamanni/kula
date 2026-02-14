@@ -1,7 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-// DİKKAT: Diğer sayfalarla uyum için 'request' ismini kullanıyoruz.
-enum ListingType { offering, request }
+enum ListingType { 
+  seeking,  // Yardım Arıyorum
+  offering  // Destek Veriyorum
+}
+
 enum ListingStatus { open, passive, selected, completed }
 
 class ListingModel {
@@ -16,6 +19,15 @@ class ListingModel {
   final double longitude;
   final ListingStatus status;
   final DateTime createdAt;
+  final String? acceptedApplicantId; 
+  final bool ownerConfirmed;        
+  final bool applicantConfirmed;    
+  final int applicantCount;   
+  final int positiveVotes;      
+
+  // 🛡️ GÜVEN SİSTEMİ İÇİN EKLENEN ALANLAR
+  final int negativeVotes;           // İlana verilen "Dürüst Değil" oyu sayısı
+  final List<String> votersWhoReported; // Manipülasyonu önlemek için oy verenlerin UID listesi
 
   ListingModel({
     required this.id,
@@ -27,15 +39,23 @@ class ListingModel {
     this.imageUrls = const [],
     this.latitude = 0.0,
     this.longitude = 0.0,
+    this.positiveVotes = 0,
     this.status = ListingStatus.open,
     required this.createdAt,
+    this.acceptedApplicantId,
+    this.ownerConfirmed = false,
+    this.applicantConfirmed = false,
+    this.applicantCount = 0,
+    // Varsayılan başlangıç değerleri
+    this.negativeVotes = 0,
+    this.votersWhoReported = const [],
   });
 
   Map<String, dynamic> toMap() {
     return {
       'id': id,
       'ownerId': ownerId,
-      'type': type.name, // 'offering' veya 'request' olarak kaydeder
+      'type': type.name,
       'title': title,
       'description': description,
       'points': points,
@@ -44,6 +64,13 @@ class ListingModel {
       'longitude': longitude,
       'status': status.name,
       'createdAt': Timestamp.fromDate(createdAt),
+      'acceptedApplicantId': acceptedApplicantId,
+      'ownerConfirmed': ownerConfirmed,
+      'applicantConfirmed': applicantConfirmed,
+      'applicantCount': applicantCount,
+      // 🛡️ Yeni alanlar Map'e eklendi
+      'negativeVotes': negativeVotes,
+      'votersWhoReported': votersWhoReported,
     };
   }
 
@@ -54,16 +81,11 @@ class ListingModel {
       return DateTime.now();
     }
 
-    // 2. Tür Dönüşümü (Eski 'requesting' verisi gelirse 'request' yap)
     ListingType parseType(String? val) {
-      if (val == 'requesting') return ListingType.request; // Eski veriyi kurtarır
-      return ListingType.values.firstWhere(
-        (e) => e.name == val, 
-        orElse: () => ListingType.offering
-      );
+      if (val == 'requesting' || val == 'request' || val == 'seeking') return ListingType.seeking;
+      return ListingType.offering; 
     }
 
-    // 3. Statü Dönüşümü
     ListingStatus parseStatus(String? val) {
       return ListingStatus.values.firstWhere(
         (e) => e.name == val, 
@@ -74,15 +96,22 @@ class ListingModel {
     return ListingModel(
       id: map['id']?.toString() ?? '',
       ownerId: map['ownerId']?.toString() ?? '',
-      type: parseType(map['type']),
-      title: map['title']?.toString() ?? 'Başlıksız',
+      type: parseType(map['type']?.toString()),
+      title: map['title']?.toString() ?? 'Başlıksız İlan',
       description: map['description']?.toString() ?? '',
       points: (map['points'] is int) ? map['points'] : int.tryParse(map['points']?.toString() ?? '0') ?? 0,
-      imageUrls: map['imageUrls'] != null ? List<String>.from(map['imageUrls']) : [],
+      imageUrls: (map['imageUrls'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? const [],
       latitude: (map['latitude'] as num?)?.toDouble() ?? 0.0,
       longitude: (map['longitude'] as num?)?.toDouble() ?? 0.0,
-      status: parseStatus(map['status']),
+      status: parseStatus(map['status']?.toString()),
       createdAt: parseDate(map['createdAt']),
+      acceptedApplicantId: map['acceptedApplicantId'],
+      ownerConfirmed: map['ownerConfirmed'] ?? false,
+      applicantConfirmed: map['applicantConfirmed'] ?? false,
+      applicantCount: (map['applicantCount'] as int?) ?? 0,
+      // 🛡️ Yeni alanlar Factory'e eklendi
+      negativeVotes: (map['negativeVotes'] as int?) ?? 0,
+      votersWhoReported: List<String>.from(map['votersWhoReported'] ?? []),
     );
   }
 }

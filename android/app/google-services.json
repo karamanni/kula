@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "853905994415-qgm2gnnufmjh0033tfs42766tovj8972.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.yardimsever.yardimsever",
+            "certificate_hash": "8984ef0ba74a6b04b1c60ab9b9e01bcb92bb75af"
+          }
+        },
+        {
           "client_id": "853905994415-p3q1dnivi08cpm0gkk91vacbhmkec889.apps.googleusercontent.com",
           "client_type": 3
         }
@@ -50,11 +58,11 @@
       },
       "oauth_client": [
         {
-          "client_id": "853905994415-iohgab2pvvrvq1gnvuo5qj6l4prfgba7.apps.googleusercontent.com",
+          "client_id": "853905994415-8u5lfu13871mbts6j2m96arf5mqcft5k.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.mycompany.yardimci",
-            "certificate_hash": "9bbb3186b2189ef16d8f272bdab59362c395cbb4"
+            "certificate_hash": "8984ef0ba74a6b04b1c60ab9b9e01bcb92bb75af"
           }
         },
         {

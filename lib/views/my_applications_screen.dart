@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../services/database_service.dart';
 import '../models/listing_model.dart';
@@ -10,7 +9,6 @@ class MyApplicationsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Giriş yapmış kullanıcının ID'sini alıyoruz
     final uid = FirebaseAuth.instance.currentUser?.uid ?? "";
 
     return Scaffold(
@@ -20,22 +18,22 @@ class MyApplicationsScreen extends StatelessWidget {
         backgroundColor: Colors.white,
         elevation: 0,
       ),
-      body: StreamBuilder<QuerySnapshot>(
-        // DatabaseService'deki fonksiyonu çağırıyoruz
+      // 🟢 DÜZELTME: Veri tipi Stream<List<Map<String, dynamic>>> olarak güncellendi
+      body: StreamBuilder<List<Map<String, dynamic>>>(
         stream: DatabaseService().getMyApplications(uid),
         builder: (context, snapshot) {
-          // 1. Yükleniyor mu?
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
 
-          // 2. Hata var mı?
           if (snapshot.hasError) {
             return Center(child: Text("Hata oluştu: ${snapshot.error}"));
           }
 
-          // 3. Veri yok mu?
-          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+          // 🟢 DÜZELTME: snapshot.data!.docs yerine direkt snapshot.data kullanıyoruz
+          final apps = snapshot.data ?? [];
+
+          if (apps.isEmpty) {
             return Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -48,29 +46,28 @@ class MyApplicationsScreen extends StatelessWidget {
             );
           }
 
-          // 4. Verileri Listele
-          final docs = snapshot.data!.docs;
-
           return ListView.builder(
             padding: const EdgeInsets.all(16),
-            itemCount: docs.length,
+            itemCount: apps.length,
             itemBuilder: (context, index) {
-              final data = docs[index].data() as Map<String, dynamic>;
+              // 🟢 DÜZELTME: Veri artık direkt bir Map
+              final data = apps[index];
               
-              // Veritabanındaki alanları alıyoruz
-              final String listingId = data['listingId'];
-              final String status = data['status'] ?? 'Bilinmiyor';
+              final String listingId = data['listingId'] ?? '';
+              final String status = data['status'] ?? 'pending';
 
-              // İlanın detaylarını (Başlığını vs.) çekmek için FutureBuilder
               return FutureBuilder<ListingModel?>(
                 future: DatabaseService().getListingById(listingId),
                 builder: (context, listingSnapshot) {
-                  // İlan verisi henüz gelmediyse veya ilanı bulamadıysa
                   if (!listingSnapshot.hasData) {
                     return Card(
+                      margin: const EdgeInsets.only(bottom: 12),
                       child: ListTile(
-                        leading: const CircularProgressIndicator(strokeWidth: 2),
-                        title: Text("İlan Yükleniyor... (ID: $listingId)"),
+                        leading: const SizedBox(
+                          width: 20, height: 20, 
+                          child: CircularProgressIndicator(strokeWidth: 2)
+                        ),
+                        title: Text("İlan Yükleniyor..."),
                       ),
                     );
                   }
@@ -83,7 +80,6 @@ class MyApplicationsScreen extends StatelessWidget {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     child: ListTile(
                       contentPadding: const EdgeInsets.all(12),
-                      // İlan Resmi
                       leading: ClipRRect(
                         borderRadius: BorderRadius.circular(8),
                         child: Container(
@@ -95,20 +91,17 @@ class MyApplicationsScreen extends StatelessWidget {
                               : const Icon(Icons.image),
                         ),
                       ),
-                      // İlan Başlığı
                       title: Text(
                         listing.title, 
                         style: const TextStyle(fontWeight: FontWeight.bold),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      // Durum
                       subtitle: Text(
                         "Durum: ${_statusCevir(status)}", 
                         style: TextStyle(color: _statusRenk(status), fontWeight: FontWeight.bold),
                       ),
                       trailing: const Icon(Icons.chevron_right),
-                      // Tıklayınca Detaya Git
                       onTap: () {
                         Navigator.push(context, MaterialPageRoute(builder: (_) => ListingDetailScreen(listing: listing)));
                       },
@@ -123,7 +116,6 @@ class MyApplicationsScreen extends StatelessWidget {
     );
   }
 
-  // Durumu Türkçeye Çeviren Yardımcı
   String _statusCevir(String s) {
     if (s == 'pending') return 'Onay Bekliyor';
     if (s == 'approved') return 'Onaylandı';
@@ -132,11 +124,11 @@ class MyApplicationsScreen extends StatelessWidget {
     return s;
   }
 
-  // Duruma Göre Renk Veren Yardımcı
   Color _statusRenk(String s) {
     if (s == 'pending') return Colors.orange;
     if (s == 'approved') return Colors.green;
     if (s == 'rejected') return Colors.red;
+    if (s == 'completed') return Colors.blue;
     return Colors.grey;
   }
 }

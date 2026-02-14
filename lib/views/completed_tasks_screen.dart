@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart'; // QuerySnapshot için gerekli
 import '../services/database_service.dart';
 import '../models/listing_model.dart';
 
@@ -9,6 +8,9 @@ class CompletedTasksScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 🟢 HATA DÜZELTME: dbService örneğini burada tanımlıyoruz
+    final dbService = DatabaseService();
+
     return Scaffold(
       appBar: AppBar(title: const Text("Tamamlanan İşlemler")),
       body: SingleChildScrollView(
@@ -25,7 +27,7 @@ class CompletedTasksScreen extends StatelessWidget {
             // 1. BÖLÜM: Verdiğim İlanlar
             _sec("Verdiğim ve Biten İlanlar"),
             StreamBuilder<List<ListingModel>>(
-              stream: DatabaseService().getMyListings(uid),
+              stream: dbService.getMyListings(uid),
               builder: (c, s) {
                 if (s.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
                 
@@ -49,43 +51,52 @@ class CompletedTasksScreen extends StatelessWidget {
 
             const Divider(),
 
-            // 2. BÖLÜM: Başvurularım (BURASI DÜZELTİLDİ)
+            // 2. BÖLÜM: Başvurularım
             _sec("Başvurduğum ve Biten İşler"),
-            StreamBuilder<QuerySnapshot>( // TİPİ DÜZELTTİK: List<Map> yerine QuerySnapshot
-              stream: DatabaseService().getMyApplications(uid),
-              builder: (c, s) {
-                if (s.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-                if (!s.hasData) return const Padding(padding: EdgeInsets.all(15.0), child: Text("Kayıt yok"));
+            StreamBuilder<List<Map<String, dynamic>>>(
+              // 🟢 HATA DÜZELTME: 'user.uid' yerine dışarıdan gelen 'uid' kullanıldı
+              stream: dbService.getMyApplications(uid), 
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
 
-                // QuerySnapshot'ı List<Map>'e çeviriyoruz ve filtreliyoruz
-                final apps = s.data!.docs
-                    .map((doc) => doc.data() as Map<String, dynamic>)
-                    .where((a) => a['status'] == 'completed')
-                    .toList();
+                if (snapshot.hasError) {
+                  return Center(child: Text("Hata: ${snapshot.error}"));
+                }
 
-                return apps.isEmpty
-                    ? const Padding(padding: EdgeInsets.all(15.0), child: Text("Tamamlanan başvuru yok"))
-                    : ListView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: apps.length,
-                        itemBuilder: (cc, i) => FutureBuilder<ListingModel?>(
-                          future: DatabaseService().getListingById(apps[i]['listingId']),
-                          builder: (ccc, ls) {
-                            if (!ls.hasData) return const SizedBox(); // Yüklenirken boş
-                            return ListTile(
-                              leading: const Icon(Icons.task_alt, color: Colors.blue),
-                              title: Text(ls.data?.title ?? "..."),
-                              subtitle: const Text("İyilik Tamamlandı ✅"),
-                            );
-                          },
-                        ),
-                      );
+                // Sadece 'completed' olan başvuruları filtreleyebilirsin
+                final completedItems = snapshot.data?.where((item) => item['status'] == 'completed').toList() ?? [];
+
+                if (completedItems.isEmpty) {
+                  return const Padding(
+                    padding: EdgeInsets.all(15.0),
+                    child: Text("Tamamlanan görev bulunmuyor."),
+                  );
+                }
+
+                return ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(16),
+                  itemCount: completedItems.length,
+                  itemBuilder: (context, index) {
+                    final data = completedItems[index]; 
+                    
+                    return Card(
+                      child: ListTile(
+                        title: Text("Görev ID: ${data['listingId']}"),
+                        subtitle: Text("Durum: ${data['status']}", style: const TextStyle(color: Colors.green)),
+                        trailing: const Icon(Icons.verified, color: Colors.blue),
+                      ),
+                    );
+                  },
+                );
               },
-            )
-          ],
-        ),
-      ),
+            ), // StreamBuilder kapanışı
+          ], // Column children kapanışı
+        ), // Column kapanışı
+      ), // SingleChildScrollView kapanışı
     );
   }
 

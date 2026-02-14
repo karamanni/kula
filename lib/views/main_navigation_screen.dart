@@ -1,24 +1,31 @@
 import 'package:flutter/material.dart';
-// AZ ÖNCE HAZIRLADIĞIMIZ DOSYALARI BURAYA ÇAĞIRIYORUZ
 import 'home_screen.dart';
 import 'explore_screen.dart'; 
-import 'create_listing_screen.dart'; // Dosya adın 'add_listing_screen.dart' ise düzelt
+import 'create_listing_screen.dart'; 
 import 'activity_screen.dart';
 import 'profile_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
-  const MainNavigationScreen({super.key});
+  // 1. ADIM: Dışarıdan index alabilmek için parametreyi ekledik
+  final int initialIndex;
+
+  // 2. ADIM: Constructor'da bu parametreyi tanımladık (Varsayılan 0)
+  const MainNavigationScreen({
+    super.key, 
+    this.initialIndex = 0
+  });
 
   @override
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
-  int _selectedIndex = 0;
+  // 3. ADIM: Değişkeni 'late' yaparak başlangıçta widget'tan gelecek değere hazırladık
+  late int _selectedIndex;
 
   // ARTIK ESKİ 'HomeTab' YOK. GERÇEK 'HomeScreen' VAR.
   final List<Widget> _screens = [
-    const HomeScreen(),          // 0: Ana Sayfa (Gerçek Verili)
+    const HomeScreen(),          // 0: Ana Sayfa
     const ExploreScreen(),       // 1: Keşfet
     const CreateListingScreen(), // 2: İlan Ver
     const ActivityScreen(),      // 3: Hareketler
@@ -26,9 +33,15 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    // 4. ADIM: Sayfa ilk açıldığında dışarıdan gelen index'i aktif index yapıyoruz
+    _selectedIndex = widget.initialIndex;
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // Klavye açılınca tasarım bozulmasın
       resizeToAvoidBottomInset: false,
       
       // IndexedStack: Sayfalar arası geçişte verileri korur
@@ -48,7 +61,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         backgroundColor: Colors.white,
         elevation: 2,
         shadowColor: Colors.black12,
-        indicatorColor: const Color(0xFF2A9D8F).withValues(alpha: 0.2),
+        indicatorColor: const Color(0xFF2A9D8F).withValues(alpha:0.2), // withValues yerine eski uyum için withOpacity
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),

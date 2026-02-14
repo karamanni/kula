@@ -1,3 +1,5 @@
+import 'dart:ui'; // PlatformDispatcher için gerekli
+import 'views/splash_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -10,7 +12,58 @@ import 'views/main_navigation_screen.dart';
 import 'firebase_options.dart';
 
 void main() async {
+  // --- 🛡️ MASTER HATA YAKALAYICI BAŞLANGIÇ ---
+  
+  // 1. Flutter Framework hatalarını yakalar
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    debugPrint("❌ FRAMEWORK HATASI: ${details.exception}");
+  };
+
+  // 2. Asenkron (Future/Arka Plan) hatalarını yakalar
+  PlatformDispatcher.instance.onError = (error, stack) {
+    debugPrint("❌ ASENKRON HATA: $error");
+    // Hata anında ekranda bir şey görmek istersen burayı kullanabiliriz
+    return true;
+  };
+
+  // 3. UI Çizim hatalarını yakalar (Siyah ekranı yeşile çeviren kısım)
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    return Material(
+      child: Container(
+        color: const Color(0xFF121212),
+        padding: const EdgeInsets.all(20),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.bug_report, color: Colors.red, size: 50),
+              const SizedBox(height: 10),
+              const Text(
+                "HATA YAKALANDI! 🚀",
+                style: TextStyle(color: Colors.red, fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                "${details.exception}",
+                style: const TextStyle(color: Colors.greenAccent, fontSize: 14, fontFamily: 'monospace'),
+              ),
+              const Divider(color: Colors.grey),
+              Text(
+                details.stack.toString(),
+                style: const TextStyle(color: Colors.grey, fontSize: 10),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  };
+
+  // --- 🛡️ MASTER HATA YAKALAYICI BİTİŞ ---
+
   WidgetsFlutterBinding.ensureInitialized();
+
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
@@ -18,6 +71,7 @@ void main() async {
   } catch (e) {
     debugPrint("Firebase Başlatma Hatası: $e");
   }
+  
   runApp(const YardimseverApp());
 }
 
@@ -34,18 +88,14 @@ class YardimseverApp extends StatelessWidget {
       child: MaterialApp(
         title: 'Kula',
         debugShowCheckedModeBanner: false,
-        
-        // --- TEMA AYARLARI ---
         theme: ThemeData(
           useMaterial3: true,
           scaffoldBackgroundColor: const Color(0xFFF9FAFB),
-          
           colorScheme: ColorScheme.fromSeed(
             seedColor: const Color(0xFF2A9D8F), 
             secondary: const Color(0xFFE9C46A), 
             surface: Colors.white,
           ), 
-          
           appBarTheme: const AppBarTheme(
             backgroundColor: Colors.white,
             elevation: 0,
@@ -58,10 +108,6 @@ class YardimseverApp extends StatelessWidget {
             iconTheme: IconThemeData(color: Color(0xFF264653)),
             scrolledUnderElevation: 2,
           ),
-          
-          // SORUNLU OLAN 'cardTheme' KISMINI KALDIRDIK
-          // Kart tasarımlarını zaten widget'ların içinde (home_screen vb.) özel olarak yaptık.
-          
           elevatedButtonTheme: ElevatedButtonThemeData(
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF2A9D8F),
@@ -72,7 +118,6 @@ class YardimseverApp extends StatelessWidget {
               textStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
           ),
-          
           navigationBarTheme: NavigationBarThemeData(
             backgroundColor: Colors.white,
             indicatorColor: const Color(0xFF2A9D8F).withValues(alpha: 0.2),
@@ -81,8 +126,6 @@ class YardimseverApp extends StatelessWidget {
             ),
           ),
         ),
-
-        // --- DİL AYARLARI ---
         localizationsDelegates: const [
           AppLocalizations.delegate,
           GlobalMaterialLocalizations.delegate,
@@ -90,9 +133,7 @@ class YardimseverApp extends StatelessWidget {
           GlobalCupertinoLocalizations.delegate,
         ],
         supportedLocales: const [Locale('en'), Locale('tr')],
-        
-        // --- YÖNLENDİRME ---
-        home: const MainNavigationWrapper(),
+        home: const SplashScreen(), 
       ),
     );
   }
@@ -103,8 +144,7 @@ class MainNavigationWrapper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
-    
-    // DÜZELTME: 'const' kelimelerini kaldırdık.
+    // isAuthenticated kontrolü sonrası yönlendirme
     return auth.isAuthenticated ? MainNavigationScreen() : WelcomeScreen();
   }
 }

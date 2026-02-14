@@ -26,7 +26,7 @@ class _AllListingsScreenState extends State<AllListingsScreen> with SingleTicker
     
     // DÜZELTME: .requesting yerine .request kullanıyoruz
     final offers = filtered.where((l) => l.type == ListingType.offering).toList();
-    final requests = filtered.where((l) => l.type == ListingType.request).toList();
+    final requests = filtered.where((l) => l.type == ListingType.seeking).toList();
 
     return Scaffold(
       appBar: AppBar(

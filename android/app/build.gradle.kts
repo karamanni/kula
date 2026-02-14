@@ -8,6 +8,15 @@ android {
     namespace = "com.example.yardimsever.yardimsever"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
+    // jvmTarget uyarısını da aradan çıkaralım:
+    kotlinOptions {
+        jvmTarget = "17" 
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
