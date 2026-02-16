@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart'; // Resim seçmek için
@@ -107,7 +107,7 @@ class _BannerDetailScreenState extends State<BannerDetailScreen> {
                   image: DecorationImage(
                     image: NetworkImage(currentData['imageUrl'] ?? ""),
                     fit: BoxFit.cover,
-                    onError: (exception, stackTrace) {}, // Hata olursa boş göster
+                    onError: (exception, stackTrace) { debugPrint('Banner hatası: $exception'); },
                   ),
                 ),
                 child: Container(

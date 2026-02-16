@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../services/database_service.dart';
@@ -222,9 +222,9 @@ class _ExploreScreenState extends State<ExploreScreen> with TickerProviderStateM
                     decoration: BoxDecoration(
                       color: Colors.grey.shade50, 
                       borderRadius: BorderRadius.circular(16),
-                      image: l.imageUrls.isNotEmpty ? DecorationImage(image: NetworkImage(l.imageUrls.first), fit: BoxFit.cover) : null,
+                      
                     ),
-                    child: l.imageUrls.isEmpty ? Icon(isOffering ? Icons.volunteer_activism : Icons.handshake, color: themeColor.withValues(alpha:0.3), size: 30) : null,
+                    child: l.imageUrls.isNotEmpty ? AspectRatio(aspectRatio: 1, child: Image.network(l.imageUrls.first, fit: BoxFit.cover, errorBuilder: (c,e,s) => Container(color: Colors.grey[200], child: const Icon(Icons.broken_image, color: Colors.grey)))) : Icon(isOffering ? Icons.volunteer_activism : Icons.handshake, color: themeColor.withValues(alpha:0.3), size: 30),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -406,3 +406,6 @@ class _ExploreScreenState extends State<ExploreScreen> with TickerProviderStateM
     );
   }
 }
+
+
+

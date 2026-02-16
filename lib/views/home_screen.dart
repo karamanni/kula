@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:carousel_slider_plus/carousel_slider_plus.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -58,7 +58,7 @@ class HomeScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  const Text("Bugün birinin kahramanı olmaya ne dersin? 🚀", style: TextStyle(color: Color(0xFF2A9D8F), fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.2)),
+                  const Text("Bugün birinin kahramanı olmaya ne dersin? 🚀", overflow: TextOverflow.ellipsis, style: TextStyle(color: Color(0xFF2A9D8F), fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.2)),
                 ],
               ),
             ),
@@ -250,3 +250,4 @@ class HomeScreen extends StatelessWidget {
     // Dialog işlemleri...
   }
 }
+

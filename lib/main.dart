@@ -1,5 +1,6 @@
-import 'dart:ui'; // PlatformDispatcher için gerekli
+﻿import 'dart:ui'; // PlatformDispatcher için gerekli
 import 'views/splash_screen.dart';
+import 'widgets/responsive_wrapper.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -133,6 +134,7 @@ class YardimseverApp extends StatelessWidget {
           GlobalCupertinoLocalizations.delegate,
         ],
         supportedLocales: const [Locale('en'), Locale('tr')],
+        builder: (context, child) => ResponsiveWrapper(child: child),
         home: const SplashScreen(), 
       ),
     );
@@ -148,3 +150,6 @@ class MainNavigationWrapper extends StatelessWidget {
     return auth.isAuthenticated ? MainNavigationScreen() : WelcomeScreen();
   }
 }
+
+
+

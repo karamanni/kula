@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -261,7 +261,7 @@ class _CommunityHubWidgetState extends State<CommunityHubWidget> {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(18), 
                       child: l.imageUrls.isNotEmpty 
-                          ? Image.network(l.imageUrls.first, width: 80, height: 80, fit: BoxFit.cover) 
+                          ? Image.network(l.imageUrls.first, width: 80, height: 80, fit: BoxFit.cover, errorBuilder: (c,e,s) => Container(width: 80, height: 80, color: Colors.grey[200], child: const Icon(Icons.broken_image, color: Colors.grey))) 
                           : Container(color: Colors.grey[300], width: 80, height: 80, child: const Icon(Icons.image, color: Colors.white)),
                     ),
                     const SizedBox(width: 14),
@@ -276,7 +276,7 @@ class _CommunityHubWidgetState extends State<CommunityHubWidget> {
                                 child: Text(l.title, maxLines: 1, overflow: TextOverflow.ellipsis, 
                                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF264653))),
                               ),
-                              _buildInteractiveKulaBadge(l),
+                              const SizedBox(width: 8), Flexible(child: _buildInteractiveKulaBadge(l)),
                             ],
                           ),
                           const SizedBox(height: 6),
@@ -712,3 +712,6 @@ class _CommunityHubWidgetState extends State<CommunityHubWidget> {
     );
   }
 }
+
+
+

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../models/user_model.dart';
@@ -95,38 +95,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ),
             const SizedBox(height: 20),
 
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildFieldTitle("Yaş"),
-                      TextFormField(
-                        controller: _ageController,
-                        decoration: _inputDecoration("Yaş", Icons.cake_outlined),
-                        keyboardType: TextInputType.number,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildFieldTitle("Cinsiyet"),
-                      DropdownButtonFormField<String>(
-                        initialValue: _selectedGender,
-                        decoration: _inputDecoration("Seç", Icons.wc_outlined),
-                        items: _genders.map((g) => DropdownMenuItem(value: g, child: Text(g, style: const TextStyle(fontSize: 14)))).toList(),
-                        onChanged: (val) => setState(() => _selectedGender = val),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_buildFieldTitle("Yaş"), TextFormField(controller: _ageController, decoration: _inputDecoration("Yaş", Icons.cake_outlined), keyboardType: TextInputType.number),]), const SizedBox(height: 20), Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_buildFieldTitle("Cinsiyet"), DropdownButtonFormField<String>(initialValue: _selectedGender, decoration: _inputDecoration("Seç", Icons.wc_outlined), items: _genders.map((g) => DropdownMenuItem(value: g, child: Text(g, style: const TextStyle(fontSize: 14)))).toList(), onChanged: (val) => setState(() => _selectedGender = val),),]),
             const SizedBox(height: 20),
 
             // --- EĞİTİM VE BECERİ ---

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:uuid/uuid.dart';
@@ -271,9 +271,9 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                     ),
                     const SizedBox(height: 30),
                     
-                    _buildModernTextField(controller: _titleController, label: "İlan Başlığı", hint: "Örn: Özel ders", icon: Icons.title),
+                    _buildModernTextField(controller: _titleController, label: "İlan Başlığı", hint: "Örn: Özel ders", icon: Icons.title, maxLength: 50),
                     const SizedBox(height: 20),
-                    _buildModernTextField(controller: _descController, label: "Açıklama", hint: "Detayları yaz...", icon: Icons.description_outlined, maxLines: 4),
+                    _buildModernTextField(controller: _descController, label: "Açıklama", hint: "Detayları yaz...", icon: Icons.description_outlined, maxLines: 4, maxLength: 300),
                     const SizedBox(height: 30),
                     
                     const Text("İlan Resimleri", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
@@ -448,9 +448,9 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     );
   }
 
-  Widget _buildModernTextField({required TextEditingController controller, required String label, required String hint, required IconData icon, int maxLines = 1}) {
+  Widget _buildModernTextField({required TextEditingController controller, required String label, required String hint, required IconData icon, int maxLines = 1, int? maxLength}) {
     return TextFormField(
-      controller: controller, maxLines: maxLines,
+      controller: controller, maxLines: maxLines, maxLength: maxLength,
       validator: (v) => v!.isEmpty ? "Boş bırakılamaz" : null,
       decoration: InputDecoration(labelText: label, hintText: hint, prefixIcon: Icon(icon), filled: true, fillColor: Colors.grey.shade50, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
     );

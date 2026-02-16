@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/listing_model.dart';
 import '../models/user_model.dart';
@@ -213,9 +213,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                               onPageChanged: (index) =>
                                   setState(() => _currentImageIndex = index),
                               itemCount: current.imageUrls.length,
-                              itemBuilder: (context, index) => Image.network(
-                                  current.imageUrls[index],
-                                  fit: BoxFit.cover),
+                              itemBuilder: (context, index) => Image.network(current.imageUrls[index], fit: BoxFit.cover, errorBuilder: (c,e,s) => Container(color: Colors.grey[200], child: const Icon(Icons.broken_image, size: 50, color: Colors.grey))),
                             )
                           : _buildPlaceholder(themeColor),
                       const DecoratedBox(
