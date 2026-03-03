@@ -26,7 +26,6 @@ class _CommunityHubWidgetState extends State<CommunityHubWidget> {
   final List<String> _categories = ["Kula Bilgeleri", "İyilik Elçileri", "Kula Yıldızları"];
   final String _adminEmail = "karamanni@gmail.com";
   Position? _currentUserPosition;
-  bool _isVotingLocal = false;
 
   @override
   void initState() {
@@ -64,34 +63,28 @@ class _CommunityHubWidgetState extends State<CommunityHubWidget> {
     return "Dünya Kahramanları 🌍";
   }
 
+  // --- Helpers for Listing Card ---
   String _getTimeAgo(DateTime dateTime) {
     final Duration diff = DateTime.now().difference(dateTime);
     if (diff.inMinutes < 60) return "${diff.inMinutes} dk önce";
     if (diff.inHours < 24) return "${diff.inHours} saat önce";
-    if (diff.inDays < 7) return "${diff.inDays} gün önce";
-    return "${(diff.inDays / 7).floor()} hafta önce";
+    return "${diff.inDays} gün önce";
   }
 
-  String _getSocialDist(double lat, double lon, ListingType type) {
-    String act = type == ListingType.offering ? "destek oluyor" : "yardım bekliyor";
-    if (_currentUserPosition == null) return "Bir Kula gönüllüsü $act";
-    double dist = Geolocator.distanceBetween(_currentUserPosition!.latitude, _currentUserPosition!.longitude, lat, lon);
-    String distText = dist < 1000 ? "${dist.toInt()}m" : "${(dist / 1000).toStringAsFixed(1)}km";
-
-    if (dist <= 150) return "$distText yakında, sokak komşun $act";
-    if (dist <= 500) return "$distText mesafede, yakın komşun $act";
-    if (dist <= 1500) return "$distText uzakta, mahallelin $act";
-    if (dist <= 5000) return "$distText ötede, semtlin $act";
-    return "$distText mesafede, bir hemşehrin $act";
-  }
-
-  Color _getListingCardColor(ListingModel l) {
-    int neg = l.negativeVotes;
-    int pos = l.toMap()['positiveVotes'] ?? 0;
-    double netScore = neg - (pos / 3);
-    if (netScore >= 2) return const Color(0xFFFFF5F2); 
-    if (netScore >= 1) return const Color(0xFFFFFBEB); 
-    return const Color(0xFFF8F9FA); 
+  String _getDistanceInfo(ListingModel listing) {
+    if (_currentUserPosition == null || listing.latitude == 0) return "Konum yok";
+    double dist = Geolocator.distanceBetween(
+      _currentUserPosition!.latitude, 
+      _currentUserPosition!.longitude, 
+      listing.latitude, 
+      listing.longitude
+    ) / 1000;
+    
+    String action = listing.type == ListingType.offering ? "destek oluyor" : "yardım arıyor";
+    // Using Community Hub's descriptive style
+    if (dist <= 0.150) return "${(dist*1000).toInt()}m yakında, sokak komşun $action";
+    if (dist <= 0.500) return "${(dist*1000).toInt()}m mesafede, yakın komşun $action";
+    return "${dist.toStringAsFixed(1)}km uzaktan bir komşun $action";
   }
 
   @override
@@ -160,7 +153,7 @@ class _CommunityHubWidgetState extends State<CommunityHubWidget> {
             ],
           ),
           const SizedBox(height: 16),
-          _buildDynamicLocalListings(), // 🟢 DÜZELTİLDİ: Sabit yükseklik kaldırıldı, akışkan yapıldı
+          _buildDynamicLocalListings(), 
         ],
       ),
     );
@@ -198,7 +191,6 @@ class _CommunityHubWidgetState extends State<CommunityHubWidget> {
     );
   }
 
-  // 🟢 DÜZELTİLEN LİSTE YAPISI
   Widget _buildDynamicLocalListings() {
     return Consumer<ListingProvider>(
       builder: (context, provider, _) {
@@ -233,249 +225,192 @@ class _CommunityHubWidgetState extends State<CommunityHubWidget> {
           );
         }
 
-        // 🟢 SADECE İLK 5 İLANI GÖSTER (SAYFA AKIŞINI BOZMASIN)
-        final displayList = filteredList.take(5).toList();
+        // Limit removed as per request to see all listings on scroll
+        final displayList = filteredList; 
 
         return ListView.builder(
           itemCount: displayList.length,
           padding: EdgeInsets.zero,
-          shrinkWrap: true, // 🟢 ÖNEMLİ: Kendi içeriği kadar yer kaplar
-          physics: const NeverScrollableScrollPhysics(), // 🟢 ÖNEMLİ: Ana sayfanın scroll'unu kullanır
+          shrinkWrap: true, 
+          physics: const NeverScrollableScrollPhysics(), 
           itemBuilder: (context, index) {
-            final l = displayList[index];
-            return GestureDetector(
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ListingDetailScreen(listing: l))),
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 14),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: _getListingCardColor(l),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: l.negativeVotes > 0 ? Colors.orange.withValues(alpha:0.2) : Colors.grey.withValues(alpha:0.08)
-                  ),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(18), 
-                      child: l.imageUrls.isNotEmpty 
-                          ? Image.network(l.imageUrls.first, width: 80, height: 80, fit: BoxFit.cover, errorBuilder: (c,e,s) => Container(width: 80, height: 80, color: Colors.grey[200], child: const Icon(Icons.broken_image, color: Colors.grey))) 
-                          : Container(color: Colors.grey[300], width: 80, height: 80, child: const Icon(Icons.image, color: Colors.white)),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Text(l.title, maxLines: 1, overflow: TextOverflow.ellipsis, 
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF264653))),
-                              ),
-                              const SizedBox(width: 8), Flexible(child: _buildInteractiveKulaBadge(l)),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text("${_getTimeAgo(l.createdAt)} ${_getSocialDist(l.latitude, l.longitude, l.type)}", 
-                              style: TextStyle(fontSize: 10, color: l.type == ListingType.offering ? const Color(0xFF2A9D8F) : const Color(0xFFE76F51), fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 10),
-                          _buildUserBadgesRow(l.ownerId),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
+            return _buildListingCard(displayList[index]);
           },
         );
       },
     );
   }
 
-  Widget _buildInteractiveKulaBadge(ListingModel l) {
-    final currentUser = FirebaseAuth.instance.currentUser;
-    int pos = l.toMap()['positiveVotes'] ?? 0;
-    int neg = l.negativeVotes;
-    bool alreadyVoted = l.votersWhoReported.contains(currentUser?.uid);
+  // 🟢 INLINED MODERN CARD DESIGN
+  Widget _buildListingCard(ListingModel listing) {
+    final bool isOffering = listing.type == ListingType.offering;
+    final Color themeColor = isOffering ? const Color(0xFF2A9D8F) : const Color(0xFFE9C46A);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: const Color(0xFFE9C46A).withValues(alpha:0.15),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text("${l.points} KP", 
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFFE76F51))),
-        ),
-        const SizedBox(height: 8),
-        if (currentUser != null && currentUser.uid != l.ownerId)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.grey.withValues(alpha:0.3)),
-              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha:0.04), blurRadius: 8, offset: const Offset(0, 2))],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _quickVoteAction(
-                  icon: Icons.thumb_up_alt_rounded,
-                  count: pos,
-                  color: Colors.green,
-                  isActive: !alreadyVoted,
-                  onTap: () => _handleQuickTrustVote(l, true),
-                ),
-                Container(
-                  width: 1.5, 
-                  height: 18, 
-                  color: Colors.grey.withValues(alpha:0.1), 
-                  margin: const EdgeInsets.symmetric(horizontal: 8)
-                ),
-                _quickVoteAction(
-                  icon: Icons.report_gmailerrorred_rounded,
-                  count: neg,
-                  color: Colors.red,
-                  isActive: !alreadyVoted,
-                  onTap: () => _handleQuickTrustVote(l, false),
-                ),
-              ],
-            ),
-          )
-        else
-           Padding(
-             padding: const EdgeInsets.only(right: 4),
-             child: Text("👍 $pos  👎 $neg", style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey)),
-           ),
-      ],
-    );
-  }
-
-  Widget _quickVoteAction({required IconData icon, required int count, required Color color, required bool isActive, required VoidCallback onTap}) {
     return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: isActive ? onTap : null,
-      child: Row(
-        children: [
-          Icon(
-            icon, 
-            size: 20, 
-            color: isActive ? color.withValues(alpha:0.8) : Colors.grey.withValues(alpha:0.4)
-          ),
-          const SizedBox(width: 4),
-          Text(
-            count.toString(), 
-            style: TextStyle(
-              fontSize: 13, 
-              fontWeight: FontWeight.bold, 
-              color: isActive ? Colors.black87 : Colors.grey
-            )
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _handleQuickTrustVote(ListingModel l, bool isPositive) async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null || _isVotingLocal) {
-      return;
-    }
-
-    if (!isPositive) {
-      _showQuickReportDialog(l, user.uid);
-    } else {
-      setState(() => _isVotingLocal = true);
-      await DatabaseService().submitTrustVote(listing: l, voterId: user.uid, isPositive: true);
-      if (mounted) {
-        setState(() => _isVotingLocal = false);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Güvenilir bulduğun için teşekkürler!"), behavior: SnackBarBehavior.floating));
-      }
-    }
-  }
-
-  void _showQuickReportDialog(ListingModel l, String voterId) {
-    final reasons = ["Sahte İlan", "Yanıltıcı Konum", "Yanıltıcı Puan", "İçerik Uygunsuz"];
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (context) => Padding(
-        padding: const EdgeInsets.all(24),
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ListingDetailScreen(listing: listing))),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha:0.05), blurRadius: 10, offset: const Offset(0, 4))],
+          border: Border.all(color: Colors.grey.shade200),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: reasons.map((r) => ListTile(
-            title: Text(r),
-            onTap: () async {
-              Navigator.pop(context);
-              setState(() => _isVotingLocal = true);
-              await DatabaseService().submitTrustVote(listing: l, voterId: voterId, isPositive: false, reason: r);
-              if (mounted) {
-                setState(() => _isVotingLocal = false);
-              }
-            },
-          )).toList(),
+          children: [
+            // ÜST KISIM: RESİM VE İÇERİK
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 1. RESİM VE ROZET
+                  Stack(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 100, height: 100,
+                          color: Colors.grey.shade100,
+                          child: listing.imageUrls.isNotEmpty 
+                            ? Image.network(
+                                listing.imageUrls.first, 
+                                fit: BoxFit.cover,
+                                errorBuilder: (c,e,s) => Icon(isOffering ? Icons.volunteer_activism : Icons.handshake, color: themeColor.withValues(alpha:0.5), size: 40)
+                              )
+                            : Icon(isOffering ? Icons.volunteer_activism : Icons.handshake, color: themeColor.withValues(alpha:0.5), size: 40),
+                        ),
+                      ),
+                      Positioned(
+                        top: 0, left: 0,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: themeColor,
+                            borderRadius: const BorderRadius.only(topLeft: Radius.circular(12), bottomRight: Radius.circular(8)),
+                          ),
+                          child: Text(
+                            isOffering ? "TEKLİF" : "TALEP",
+                            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(width: 12),
+                  
+                  // 2. İÇERİK
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          listing.title, 
+                          maxLines: 1, 
+                          overflow: TextOverflow.ellipsis, 
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF264653))
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          listing.description, 
+                          maxLines: 2, 
+                          overflow: TextOverflow.ellipsis, 
+                          style: TextStyle(color: Colors.grey.shade600, fontSize: 13, height: 1.3)
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Icon(Icons.history, size: 12, color: Colors.grey.shade400),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                "${_getTimeAgo(listing.createdAt)} • ${_getDistanceInfo(listing)}",
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11, color: Colors.grey.shade500, fontWeight: FontWeight.w500),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // ALT ŞERİT (FOOTER)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(color: Colors.grey.shade50, border: Border(top: BorderSide(color: Colors.grey.shade100))),
+              child: Row(
+                children: [
+                  // İLAN SAHİBİ PROFİLİ
+                  FutureBuilder(
+                    future: DatabaseService().getUser(listing.ownerId),
+                    builder: (context, snapshot) {
+                      final user = snapshot.data;
+                      return Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 12,
+                            backgroundColor: Colors.grey.shade300,
+                            backgroundImage: user?.profileImageUrl != null ? NetworkImage(user!.profileImageUrl!) : null,
+                            child: user?.profileImageUrl == null ? const Icon(Icons.person, size: 16, color: Colors.white) : null,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            user?.displayName?.split(' ')[0] ?? "Kullanıcı",
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF264653)),
+                          ),
+                        ],
+                      );
+                    }
+                  ),
+                  
+                  const Spacer(),
+
+                  // PUAN VE OYLAMA
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(color: Colors.orange.withValues(alpha:0.1), borderRadius: BorderRadius.circular(8)),
+                    child: Text("${listing.points} KP", style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.orange)),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildMiniVotePanel(listing),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildUserBadgesRow(String ownerId) {
-    return StreamBuilder<DocumentSnapshot>(
-      stream: FirebaseFirestore.instance.collection('users').doc(ownerId).snapshots(),
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) {
-          return const SizedBox(height: 20);
-        }
-        final data = snapshot.data!.data() as Map<String, dynamic>?;
-        if (data == null) {
-          return const SizedBox.shrink();
-        }
-
-        bool isBilge = (data['kulaScore'] ?? 0) >= 100;
-        bool isElci = (data['successfulHelps'] ?? 0) >= 10;
-        bool isYildiz = (data['totalPoints'] ?? 0) >= 500;
-
-        return Row(
-          children: [
-            if (isBilge) _buildBadgeChip("Bilge", const Color(0xFF2A9D8F), Icons.psychology),
-            if (isElci) _buildBadgeChip("Elçi", const Color(0xFFE76F51), Icons.auto_awesome),
-            if (isYildiz) _buildBadgeChip("Yıldız", const Color(0xFF264653), Icons.military_tech),
-            if (!isBilge && !isElci && !isYildiz) 
-              Text("Yeni Gönüllü 🌱", style: TextStyle(fontSize: 10, color: Colors.grey.shade500, fontWeight: FontWeight.bold)),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildBadgeChip(String label, Color color, IconData icon) {
+  Widget _buildMiniVotePanel(ListingModel listing) {
+    int pos = listing.toMap()['positiveVotes'] ?? 0;
+    int neg = listing.negativeVotes;
+    
     return Container(
-      margin: const EdgeInsets.only(right: 6),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.grey.shade200)),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha:0.1),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha:0.2)),
-      ),
       child: Row(
         children: [
-          Icon(icon, size: 10, color: color),
-          const SizedBox(width: 3),
-          Text(label, style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: color)),
+          const Icon(Icons.thumb_up_alt_rounded, size: 14, color: Colors.green),
+          const SizedBox(width: 2),
+          Text("$pos", style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.black87)),
+          const SizedBox(width: 6),
+          const Icon(Icons.thumb_down_alt_rounded, size: 14, color: Colors.redAccent),
+          const SizedBox(width: 2),
+          Text("$neg", style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.black87)),
         ],
       ),
     );
   }
 
+  // --- YARDIMCI METODLAR (PODIUM VB.) ---
+  
   Widget _buildPodiumView() {
     return StreamBuilder<QuerySnapshot>(
       stream: FirebaseFirestore.instance.collection('users').snapshots(),
@@ -485,7 +420,6 @@ class _CommunityHubWidgetState extends State<CommunityHubWidget> {
         }
         List<UserModel> users = snapshot.data!.docs.map((doc) => UserModel.fromMap(doc.data() as Map<String, dynamic>)).toList();
         
-        // Filtreye göre Kahramanları Süz
         if (_currentUserPosition != null && _radiusInKm < 15000) {
           users = users.where((u) {
             if (u.location == null) return false;
@@ -712,6 +646,3 @@ class _CommunityHubWidgetState extends State<CommunityHubWidget> {
     );
   }
 }
-
-
-

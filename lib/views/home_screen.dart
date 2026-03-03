@@ -2,17 +2,18 @@
 import 'package:provider/provider.dart';
 import 'package:carousel_slider_plus/carousel_slider_plus.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
+import 'package:image_picker/image_picker.dart'; 
+import 'dart:io'; 
 
 import '../providers/auth_provider.dart';
 import '../widgets/community_hub_widget.dart'; 
 import 'banner_detail_screen.dart';
-import '../models/listing_model.dart';
-import 'create_listing_screen.dart'; 
 import 'profile_screen.dart';
 import 'support_screen.dart';
-import 'notifications_screen.dart'; // 🟢 Bildirim Ekranı Importu (Dosyayı oluşturmayı unutma!)
-import '../services/database_service.dart'; // 🟢 Servis Eklendi
+import 'notifications_screen.dart'; 
+import 'kula_guide_screen.dart';
+import '../services/database_service.dart';
+import 'pre_listing_screen.dart'; 
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -22,7 +23,6 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final userAuth = context.watch<AuthProvider>().userModel;
-    final currentUser = FirebaseAuth.instance.currentUser; // 🟢 Mevcut kullanıcı alındı
     final String fullName = userAuth?.displayName ?? "Mehmet"; 
     final String firstName = fullName.split(' ')[0];
     final bool isAdmin = userAuth?.email == adminEmail;
@@ -31,13 +31,11 @@ class HomeScreen extends StatelessWidget {
       backgroundColor: const Color(0xFFF8F9FA),
       drawer: _buildModernDrawer(context, isAdmin),
       body: CustomScrollView(
+        physics: const BouncingScrollPhysics(),
         slivers: [
+          // --- 1. ÜST BAR (APP BAR) ---
           SliverAppBar(
-            floating: true, 
-            pinned: true, 
-            backgroundColor: Colors.white, 
-            elevation: 0, 
-            toolbarHeight: 90,
+            floating: true, pinned: true, backgroundColor: Colors.white, elevation: 0, toolbarHeight: 80,
             leading: Builder(
               builder: (context) => IconButton(
                 icon: const Icon(Icons.menu_rounded, color: Color(0xFF264653), size: 28),
@@ -51,70 +49,45 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Text("Merhaba $firstName", style: const TextStyle(color: Color(0xFF264653), fontSize: 19, fontWeight: FontWeight.bold)),
-                      const SizedBox(width: 8),
+                      Flexible(child: Text("Merhaba $firstName", style: const TextStyle(color: Color(0xFF264653), fontSize: 18, fontWeight: FontWeight.bold))),
+                      const SizedBox(width: 6),
                       _buildMiniBadge("🥇", Colors.amber),
-                      _buildMiniBadge("✨", Colors.blue),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  const Text("Bugün birinin kahramanı olmaya ne dersin? 🚀", overflow: TextOverflow.ellipsis, style: TextStyle(color: Color(0xFF2A9D8F), fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.2)),
+                  const Text("Bugün birinin kahramanı ol! 🚀", style: TextStyle(color: Color(0xFF2A9D8F), fontSize: 11, fontWeight: FontWeight.w600)),
                 ],
               ),
             ),
-            
-            // 🟢 BİLDİRİM BUTONU VE ROZETİ (Here is the magic!)
             actions: [
-              if (currentUser != null)
-                StreamBuilder<int>(
-                  stream: DatabaseService().getUnreadNotificationCount(currentUser.uid),
-                  builder: (context, snapshot) {
-                    int count = snapshot.data ?? 0;
-                    return Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.notifications_outlined, color: Color(0xFF264653), size: 28),
-                          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
-                        ),
-                        if (count > 0)
-                          Positioned(
-                            right: 8,
-                            top: 8,
-                            child: Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: const BoxDecoration(
-                                color: Colors.red,
-                                shape: BoxShape.circle,
-                              ),
-                              constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
-                              child: Text(
-                                count > 9 ? "9+" : count.toString(),
-                                style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                          ),
-                      ],
-                    );
-                  }
-                )
-              else
-                IconButton(icon: const Icon(Icons.notifications_none_rounded, color: Color(0xFF264653)), onPressed: () {}),
-              const SizedBox(width: 8),
+               IconButton(icon: const Icon(Icons.notifications_none_rounded, color: Color(0xFF264653)), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen()))),
+               const SizedBox(width: 8),
             ],
           ),
 
-          // 2. BANNER SLIDER
+          // --- 2. ADMIN PANELİ (SADECE ADMİNLER) ---
+          if (isAdmin)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.black87, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                  onPressed: () => _showBannerEditDialog(context, null),
+                  icon: const Icon(Icons.add_photo_alternate_rounded, size: 18),
+                  label: const Text("BANNER YÖNETİMİ", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ),
+
+          // --- 3. BANNER SLIDER ---
           SliverToBoxAdapter(
             child: StreamBuilder<QuerySnapshot>(
               stream: FirebaseFirestore.instance.collection('banners').orderBy('order', descending: true).snapshots(),
               builder: (context, snapshot) {
                 if (!snapshot.hasData || snapshot.data!.docs.isEmpty) return const SizedBox.shrink();
                 return Padding(
-                  padding: const EdgeInsets.only(top: 10),
+                  padding: const EdgeInsets.only(top: 15),
                   child: CarouselSlider(
-                    options: CarouselOptions(height: 160, autoPlay: true, enlargeCenterPage: true, viewportFraction: 0.92),
+                    options: CarouselOptions(height: 150, autoPlay: true, enlargeCenterPage: true, viewportFraction: 0.88),
                     items: snapshot.data!.docs.map((doc) => _buildPhotoBannerCard(context, doc.id, doc.data() as Map<String, dynamic>, isAdmin)).toList(),
                   ),
                 );
@@ -122,101 +95,108 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
 
-          // 3. EYLEM BUTONLARI (OL ve AL)
+          // --- 4. 🚀 YENİ NÖRO-TASARIM İLAN EKLEME ALANI ---
+          // ... (Önceki importlar aynı kalacak)
+
+          // --- 4. 🚀 YENİ NÖRO-TASARIM BUTON (PreListingScreen İle Aynı) ---
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-              child: Row(
+              padding: const EdgeInsets.symmetric(vertical: 40),
+              child: Column(
                 children: [
-                  Expanded(child: _buildActionBtn(context: context, mainText: "DESTEK", actionText: "OL", icon: Icons.volunteer_activism_rounded, color: const Color(0xFF2A9D8F), type: ListingType.offering)),
-                  const SizedBox(width: 15),
-                  Expanded(child: _buildActionBtn(context: context, mainText: "DESTEK", actionText: "AL", icon: Icons.front_hand_rounded, color: const Color(0xFFE76F51), type: ListingType.seeking)),
+                  // Üst Oval Rozet
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF264653).withOpacity(0.05),
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                    child: const Text(
+                      "İyilik Döngüsünü Başlat",
+                      style: TextStyle(color: Color(0xFF264653), fontWeight: FontWeight.w800, fontSize: 13, letterSpacing: 0.5),
+                    ),
+                  ),
+                  const SizedBox(height: 30),
+                  // Merkez Kamera Butonu (Tıpatıp aynı tasarım)
+                  GestureDetector(
+                    onTap: () {
+                      // Sayfaya giderken otomatik kamera açılması için parametre gönderebiliriz
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => const PreListingScreen(autoStartCamera: true)));
+                    },
+                    child: Container(
+                      width: 130,
+                      height: 130,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF2A9D8F).withOpacity(0.2),
+                            blurRadius: 30,
+                            spreadRadius: 10,
+                          ),
+                        ],
+                        border: Border.all(color: const Color(0xFF2A9D8F).withOpacity(0.1), width: 8),
+                      ),
+                      child: const Icon(Icons.camera_alt_rounded, size: 50, color: Color(0xFF2A9D8F)),
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
+// ... (Geri kalanı aynı)
+          
 
-          // 4. TOPLULUK MERKEZİ (WIDGET)
+          // --- 5. TOPLULUK MERKEZİ ---
           const SliverToBoxAdapter(
-            child: CommunityHubWidget(), // 🟢 Const eklendi, artık hata vermemeli
+            child: CommunityHubWidget(),
           ),
 
-          const SliverToBoxAdapter(child: SizedBox(height: 100)),
+          const SliverPadding(padding: EdgeInsets.only(bottom: 100)),
         ],
       ),
     );
   }
 
-  // --- DRAWER VE YARDIMCI WIDGETLAR ---
+  // --- YARDIMCI METODLAR ---
 
   Widget _buildModernDrawer(BuildContext context, bool isAdmin) {
     return Drawer(
       backgroundColor: Colors.white,
       child: Column(
         children: [
-          DrawerHeader(
-            decoration: const BoxDecoration(color: Color(0xFF264653)),
+          const DrawerHeader(
+            decoration: BoxDecoration(color: Color(0xFF264653)),
             child: Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const CircleAvatar(radius: 35, backgroundColor: Colors.white, child: Text("K", style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold, color: Color(0xFF264653)))),
-                  const SizedBox(height: 10),
-                  const Text("KULA Topluluğu", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                  CircleAvatar(radius: 30, backgroundColor: Colors.white, child: Text("K", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF264653)))),
+                  SizedBox(height: 10),
+                  Text("KULA Topluluğu", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                 ],
               ),
             ),
           ),
-          _drawerItem(context, Icons.info_outline, "Hakkımızda", () {}),
+          _drawerItem(context, Icons.menu_book_rounded, "Kula Rehberi", () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const KulaGuideScreen())); }), 
           _drawerItem(context, Icons.help_center_outlined, "Yardım ve Destek", () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const SupportScreen())); }),
-          _drawerItem(context, Icons.verified_user_outlined, "Kullanım Sözleşmesi", () {}),
           const Divider(),
-          if (isAdmin) ...[
-            const Padding(padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Text("YÖNETİCİ PANELİ", style: TextStyle(color: Colors.redAccent, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1))),
-            _drawerItem(context, Icons.add_photo_alternate_rounded, "Bannerları Düzenle", () { Navigator.pop(context); _showBannerEditDialog(context, null); }),
-            _drawerItem(context, Icons.admin_panel_settings_outlined, "Sistem Ayarları", () {}),
-          ],
-          const Spacer(), const Padding(padding: EdgeInsets.all(20), child: Text("v1.0.3 • Kula İyilik Hareketi", style: TextStyle(color: Colors.grey, fontSize: 11))),
+          if (isAdmin)
+            _drawerItem(context, Icons.settings_suggest_rounded, "Banner Ayarları", () { Navigator.pop(context); _showBannerEditDialog(context, null); }),
+          const Spacer(),
+          const Padding(padding: EdgeInsets.all(20), child: Text("v1.0.3 • Kula", style: TextStyle(color: Colors.grey, fontSize: 11))),
         ],
       ),
     );
   }
 
   Widget _drawerItem(BuildContext context, IconData icon, String title, VoidCallback onTap) {
-    return ListTile(
-      leading: Icon(icon, color: const Color(0xFF264653), size: 22),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-      onTap: onTap,
-    );
+    return ListTile(leading: Icon(icon, color: const Color(0xFF264653), size: 22), title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)), onTap: onTap);
   }
 
   Widget _buildMiniBadge(String emoji, Color color) {
-    // 🟢 DÜZELTME: withOpacity (standart) kullanıldı
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: color..withValues(alpha:0.1), shape: BoxShape.circle),
-      child: Text(emoji, style: const TextStyle(fontSize: 12)),
-    );
-  }
-
-  Widget _buildActionBtn({required BuildContext context, required String mainText, required String actionText, required IconData icon, required Color color, required ListingType type}) {
-    return GestureDetector(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CreateListingScreen(initialType: type))),
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        // 🟢 DÜZELTME: withOpacity kullanıldı
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(24), boxShadow: [BoxShadow(color: color..withValues(alpha:0.3), blurRadius: 12, offset: const Offset(0, 6))]),
-        child: Column(
-          children: [
-            Icon(icon, color: Colors.white, size: 36),
-            const SizedBox(height: 12),
-            // 🟢 DÜZELTME: withOpacity kullanıldı
-            Text(mainText, style: TextStyle(color: Colors.white..withValues(alpha:0.9), fontSize: 12, fontWeight: FontWeight.w500)),
-            Text(actionText, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
-          ],
-        ),
-      ),
-    );
+    return Container(padding: const EdgeInsets.all(4), decoration: BoxDecoration(color: color.withValues(alpha:0.1), shape: BoxShape.circle), child: Text(emoji, style: const TextStyle(fontSize: 12)));
   }
 
   Widget _buildPhotoBannerCard(BuildContext context, String docId, Map<String, dynamic> data, bool isAdmin) {
@@ -224,21 +204,16 @@ class HomeScreen extends StatelessWidget {
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => BannerDetailScreen(bannerData: data, docId: docId))),
       onLongPress: () { if (isAdmin) _showBannerEditDialog(context, docId, currentData: data); },
       child: Container(
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(24), image: DecorationImage(image: NetworkImage(data['imageUrl'] ?? ""), fit: BoxFit.cover)),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), image: DecorationImage(image: NetworkImage(data['imageUrl'] ?? ""), fit: BoxFit.cover)),
         child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            // 🟢 DÜZELTME: withOpacity kullanıldı
-            gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Colors.black..withValues(alpha:0.7), Colors.transparent]),
-          ),
-          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Colors.black.withValues(alpha:0.6), Colors.transparent])),
+          padding: const EdgeInsets.all(15),
           alignment: Alignment.bottomLeft,
           child: Column(
             mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(data['title'] ?? "", style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-              // 🟢 DÜZELTME: withOpacity kullanıldı
-              Text(data['subtitle'] ?? "", style: TextStyle(color: Colors.white..withValues(alpha:0.8), fontSize: 12)),
+              Text(data['title'] ?? "", style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+              Text(data['subtitle'] ?? "", style: TextStyle(color: Colors.white.withValues(alpha:0.8), fontSize: 11)),
             ],
           ),
         ),
@@ -247,7 +222,65 @@ class HomeScreen extends StatelessWidget {
   }
 
   void _showBannerEditDialog(BuildContext context, String? docId, {Map<String, dynamic>? currentData}) {
-    // Dialog işlemleri...
+    final titleCtrl = TextEditingController(text: currentData?['title']);
+    final subCtrl = TextEditingController(text: currentData?['subtitle']);
+    final descCtrl = TextEditingController(text: currentData?['description']);
+    final orderCtrl = TextEditingController(text: (currentData?['order'] ?? 0).toString());
+    File? selectedImage;
+    bool isLoading = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setState) {
+          return AlertDialog(
+            title: Text(docId == null ? "Yeni Banner" : "Banner Düzenle"),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  GestureDetector(
+                    onTap: () async {
+                      final XFile? pick = await ImagePicker().pickImage(source: ImageSource.gallery);
+                      if (pick != null) setState(() => selectedImage = File(pick.path));
+                    },
+                    child: Container(
+                      height: 100, width: double.infinity,
+                      decoration: BoxDecoration(color: Colors.grey.shade200, borderRadius: BorderRadius.circular(12)),
+                      child: selectedImage != null 
+                        ? Image.file(selectedImage!, fit: BoxFit.cover)
+                        : (currentData?['imageUrl'] != null ? Image.network(currentData!['imageUrl'], fit: BoxFit.cover) : const Icon(Icons.add_a_photo, color: Colors.grey)),
+                    ),
+                  ),
+                  TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: "Başlık")),
+                  TextField(controller: subCtrl, decoration: const InputDecoration(labelText: "Alt Başlık")),
+                  TextField(controller: orderCtrl, decoration: const InputDecoration(labelText: "Sıra"), keyboardType: TextInputType.number),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text("İptal")),
+              ElevatedButton(
+                onPressed: isLoading ? null : () async {
+                  setState(() => isLoading = true);
+                  try {
+                    String? imageUrl = currentData?['imageUrl'];
+                    if (selectedImage != null) imageUrl = await DatabaseService().uploadBannerImage(selectedImage!);
+                    final data = {'title': titleCtrl.text, 'subtitle': subCtrl.text, 'description': descCtrl.text, 'order': int.tryParse(orderCtrl.text) ?? 0, 'imageUrl': imageUrl, 'createdAt': FieldValue.serverTimestamp()};
+                    if (docId == null) {
+                      await FirebaseFirestore.instance.collection('banners').add(data);
+                    } else {
+                      await FirebaseFirestore.instance.collection('banners').doc(docId).update(data);
+                    }
+                    if (context.mounted) Navigator.pop(context);
+                  } catch (e) { debugPrint("Hata: $e"); }
+                },
+                child: isLoading ? const CircularProgressIndicator() : const Text("Kaydet"),
+              ),
+            ],
+          );
+        }
+      ),
+    );
   }
 }
-

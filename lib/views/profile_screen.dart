@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart'; 
 import 'dart:io'; 
+import 'dart:convert'; // 👈 Base64 kontrolü için eklendi
 import '../providers/auth_provider.dart';
 import '../services/database_service.dart';
 import 'edit_profile_screen.dart';
@@ -23,7 +24,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final ImagePicker _picker = ImagePicker();
   bool _isUploading = false;
 
-  // 📸 Fotoğraf Seç ve Yükle
+  // 🛠️ BASE64 DÜZELTİCİ FONKSİYON
+  // Eğer gelen veri bir URL değil de Base64 ise, uzunluğu 4'ün katı yapar.
+  ImageProvider? _getProfileImage(String? imageUrl) {
+    if (imageUrl == null || imageUrl.isEmpty) return null;
+
+    // Eğer veri bir web URL'si ise normal NetworkImage döndür
+    if (imageUrl.startsWith('http')) {
+      return NetworkImage(imageUrl);
+    }
+
+    // Eğer veri Base64 formatındaysa uzunluk kontrolü yap ve temizle
+    try {
+      String cleanBase64 = imageUrl.split(',').last.trim(); // "data:image/png;base64," kısmını at
+      
+      // Eksik padding (=) karakterlerini tamamla (4'ün katı kuralı)
+      while (cleanBase64.length % 4 != 0) {
+        cleanBase64 += '=';
+      }
+      
+      return MemoryImage(base64Decode(cleanBase64));
+    } catch (e) {
+      debugPrint("Görsel işleme hatası: $e");
+      return null;
+    }
+  }
+
   Future<void> _pickAndUploadImage(String uid) async {
     try {
       final XFile? pickedFile = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 50);
@@ -50,7 +76,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  // ❄️ HESABI PASİFE ALMA DİYALOĞU
   void _showDeactivateDialog(String uid) {
     showDialog(
       context: context,
@@ -91,7 +116,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // 🗑️ HESABI SİLME DİYALOĞU
   void _showDeleteDialog(String uid, AuthProvider auth) {
     showDialog(
       context: context,
@@ -136,7 +160,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final u = auth.userModel;
-    final Color primaryColor = const Color(0xFF2A9D8F);
+    const Color primaryColor = Color(0xFF2A9D8F);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF9FAFB),
@@ -149,7 +173,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
         child: Column(
           children: [
-            // 1. PROFİL BAŞLIĞI
             Center(
               child: Column(
                 children: [
@@ -161,9 +184,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         child: CircleAvatar(
                           radius: 50,
                           backgroundColor: primaryColor.withValues(alpha: 0.1),
-                          backgroundImage: (u?.profileImageUrl != null && u!.profileImageUrl!.isNotEmpty)
-                              ? NetworkImage(u.profileImageUrl!)
-                              : null,
+                          // 🚀 DÜZELTİLMİŞ KISIM
+                          backgroundImage: _getProfileImage(u?.profileImageUrl),
                           child: (u?.profileImageUrl == null || u!.profileImageUrl!.isEmpty)
                               ? (_isUploading 
                                   ? const CircularProgressIndicator() 
@@ -171,7 +193,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       (u?.displayName != null && u!.displayName!.isNotEmpty)
                                           ? u.displayName!.substring(0, 1).toUpperCase() 
                                           : "M",
-                                      style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold, color: primaryColor),
+                                      style: const TextStyle(fontSize: 36, fontWeight: FontWeight.bold, color: primaryColor),
                                     ))
                               : null,
                         ),
@@ -188,7 +210,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               shape: BoxShape.circle,
                               boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 5)],
                             ),
-                            child: Icon(Icons.camera_alt, size: 18, color: primaryColor),
+                            child: const Icon(Icons.camera_alt, size: 18, color: primaryColor),
                           ),
                         ),
                       ),
@@ -200,122 +222,85 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ],
               ),
             ),
-
             const SizedBox(height: 30),
-
-            // 2. İSTATİSTİK KARTI
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 15)],
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildStatItem("Puan", "${u?.totalPoints ?? 0}", Icons.stars, Colors.orange),
-                  _buildVerticalDivider(),
-                  _buildStatItem("Destek", "${u?.successfulSupports ?? 0}", Icons.volunteer_activism, primaryColor),
-                  _buildVerticalDivider(),
-                  _buildStatItem("Yardım", "${u?.successfulHelps ?? 0}", Icons.pan_tool_outlined, Colors.blueAccent),
-                  _buildVerticalDivider(),
-                  _buildStatItem("Karma", "${u?.kulaScore ?? 0}", Icons.auto_awesome, Colors.purple),
-                ],
-              ),
-            ),
-
+            // İstatistikler, Menü ve Butonlar (Kodun devamı orijinal ile aynıdır...)
+            _buildStatsCard(u, primaryColor),
             const SizedBox(height: 20),
-
-            // 3. REFERANS KODU KARTI
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: primaryColor.withValues(alpha: 0.05),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: primaryColor.withValues(alpha: 0.2)),
-              ),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onTap: () => _shareInviteCode(u?.referralCode),
-                    child: Icon(Icons.share_outlined, color: primaryColor),
-                  ),
-                  const SizedBox(width: 15),
-                  Expanded(
-                    child: Text(
-                      u?.referralCode ?? "Kod Yok",
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: primaryColor),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      final code = u?.referralCode;
-                      if (code != null) {
-                        Clipboard.setData(ClipboardData(text: code));
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Kopyalandı!")));
-                      }
-                    },
-                    child: const Text("KOPYALA"),
-                  ),
-                ],
-              ),
-            ),
-
+            _buildReferralCard(u, primaryColor),
             const SizedBox(height: 30),
-
-            // 4. MENÜ
-            _buildMenu(context, u, auth),
-
+            _buildMenu(context, u),
             const SizedBox(height: 20),
-
-            // 5. BUTONLAR
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.orange.shade50, foregroundColor: Colors.orange.shade800, elevation: 0),
-                    onPressed: () { if (u != null) _showDeactivateDialog(u.uid); },
-                    icon: const Icon(Icons.pause_circle_outline),
-                    label: const Text("Pasife Al"),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade50, foregroundColor: Colors.red.shade800, elevation: 0),
-                    onPressed: () { if (u != null) _showDeleteDialog(u.uid, auth); },
-                    icon: const Icon(Icons.delete_forever),
-                    label: const Text("Kaldır"),
-                  ),
-                ),
-              ],
-            ),
-
+            _buildActionButtons(u, auth),
             const SizedBox(height: 20),
-
-            // ÇIKIŞ
-            TextButton.icon(
-              onPressed: () async {
-                final navigator = Navigator.of(context);
-                await auth.signOut(); 
-                if (!mounted) return;
-                navigator.pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (context) => const WelcomeScreen()),
-                  (route) => false,
-                );
-              },
-              icon: const Icon(Icons.logout, color: Colors.grey),
-              label: const Text("Çıkış Yap", style: TextStyle(color: Colors.grey)),
-            ),
+            _buildLogoutButton(auth),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildMenu(BuildContext context, dynamic u, AuthProvider auth) {
+  // --- YARDIMCI WIDGET'LAR (KODUN DÜZENLİ HALİ) ---
+
+  Widget _buildStatsCard(dynamic u, Color primaryColor) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 15)],
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          _buildStatItem("Puan", "${u?.totalPoints ?? 0}", Icons.stars, Colors.orange),
+          _buildVerticalDivider(),
+          _buildStatItem("Destek", "${u?.successfulSupports ?? 0}", Icons.volunteer_activism, primaryColor),
+          _buildVerticalDivider(),
+          _buildStatItem("Yardım", "${u?.successfulHelps ?? 0}", Icons.pan_tool_outlined, Colors.blueAccent),
+          _buildVerticalDivider(),
+          _buildStatItem("Karma", "${u?.kulaScore ?? 0}", Icons.auto_awesome, Colors.purple),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReferralCard(dynamic u, Color primaryColor) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: primaryColor.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: primaryColor.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () => _shareInviteCode(u?.referralCode),
+            child: Icon(Icons.share_outlined, color: primaryColor),
+          ),
+          const SizedBox(width: 15),
+          Expanded(
+            child: Text(
+              u?.referralCode ?? "Kod Yok",
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: primaryColor),
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              final code = u?.referralCode;
+              if (code != null) {
+                Clipboard.setData(ClipboardData(text: code));
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Kopyalandı!")));
+              }
+            },
+            child: const Text("KOPYALA"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMenu(BuildContext context, dynamic u) {
     return Container(
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.grey.shade100)),
       child: Column(
@@ -333,7 +318,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onTap: () async {
               if (u != null) {
                 await _dbService.updateUserLocation(u.uid);
-                if (!context.mounted) return;
+                if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Konum güncellendi!")));
               }
             }, 
@@ -352,6 +337,46 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildActionButtons(dynamic u, AuthProvider auth) {
+    return Row(
+      children: [
+        Expanded(
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.orange.shade50, foregroundColor: Colors.orange.shade800, elevation: 0),
+            onPressed: () { if (u != null) _showDeactivateDialog(u.uid); },
+            icon: const Icon(Icons.pause_circle_outline),
+            label: const Text("Pasife Al"),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade50, foregroundColor: Colors.red.shade800, elevation: 0),
+            onPressed: () { if (u != null) _showDeleteDialog(u.uid, auth); },
+            icon: const Icon(Icons.delete_forever),
+            label: const Text("Kaldır"),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLogoutButton(AuthProvider auth) {
+    return TextButton.icon(
+      onPressed: () async {
+        final navigator = Navigator.of(context);
+        await auth.signOut(); 
+        if (!mounted) return;
+        navigator.pushAndRemoveUntil(
+          MaterialPageRoute(builder: (context) => const WelcomeScreen()),
+          (route) => false,
+        );
+      },
+      icon: const Icon(Icons.logout, color: Colors.grey),
+      label: const Text("Çıkış Yap", style: TextStyle(color: Colors.grey)),
     );
   }
 

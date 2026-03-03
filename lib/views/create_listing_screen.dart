@@ -2,7 +2,7 @@
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:uuid/uuid.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -11,14 +11,24 @@ import '../models/listing_model.dart';
 import '../services/database_service.dart';
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
-import '../services/image_service.dart';
 import 'main_navigation_screen.dart';
+import 'pre_listing_screen.dart'; 
 
 class CreateListingScreen extends StatefulWidget {
   final ListingModel? existingListing;
   final ListingType? initialType;
+  final String? initialTitle;
+  final String? initialDescription;
+  final List<File>? initialImages;
 
-  const CreateListingScreen({super.key, this.existingListing, this.initialType});
+  const CreateListingScreen({
+    super.key,
+    this.existingListing,
+    this.initialType,
+    this.initialTitle,
+    this.initialDescription,
+    this.initialImages,
+  });
 
   @override
   State<CreateListingScreen> createState() => _CreateListingScreenState();
@@ -28,13 +38,12 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   final _formKey = GlobalKey<FormState>();
   late TextEditingController _titleController;
   late TextEditingController _descController;
-  
-  LatLng _selectedLocation = const LatLng(39.9334, 32.8597); 
-  late ListingType _selectedType;
-  
-  // 🟢 YENİ: Puan ve Tarih Değişkenleri
-  double _points = 10.0; // Slider için double kullanıyoruz
-  DateTime _expirationDate = DateTime.now().add(const Duration(days: 7)); // Varsayılan 7 gün
+
+  LatLng _selectedLocation = const LatLng(39.9334, 32.8597);
+  ListingType _selectedType = ListingType.offering;
+
+  double _points = 10.0;
+  DateTime _expirationDate = DateTime.now().add(const Duration(days: 7));
 
   bool _isLoading = false;
   bool _isCheckingAccess = true;
@@ -43,24 +52,31 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   GoogleMapController? _mapController;
   final List<File> _selectedImages = [];
   final ImagePicker _picker = ImagePicker();
-  bool _isCompressing = false;
 
   final Color _tealColor = const Color(0xFF2A9D8F);
-  final Color _mustardColor = const Color(0xFFE9C46A);
+  final Color _orangeColor = const Color(0xFFE76F51);
+  final Color _darkBlue = const Color(0xFF264653);
 
   @override
   void initState() {
     super.initState();
-    _titleController = TextEditingController(text: widget.existingListing?.title ?? "");
-    _descController = TextEditingController(text: widget.existingListing?.description ?? "");
+
+    // 🟢 Gemini'den gelen başlık ve açıklamayı Controller'lara bağla
+    _titleController = TextEditingController(
+      text: widget.existingListing?.title ?? widget.initialTitle ?? ""
+    );
+    _descController = TextEditingController(
+      text: widget.existingListing?.description ?? widget.initialDescription ?? ""
+    );
+
     _selectedType = widget.initialType ?? (widget.existingListing?.type ?? ListingType.offering);
-    
-    // Puanı yükle (Varsa)
     _points = (widget.existingListing?.points ?? 10).toDouble();
-    
-    // Tarihi Yükle (Modelde varsa, yoksa varsayılan)
-    // Not: Modelde expirationDate alanı yoksa burayı atlar, submit kısmında map olarak göndeririz.
-    
+
+    // 🟢 Gemini'den gelen resimleri listeye aktar
+    if (widget.initialImages != null && widget.initialImages!.isNotEmpty) {
+      _selectedImages.addAll(widget.initialImages!);
+    }
+
     _checkUserAccess();
 
     if (widget.existingListing != null) {
@@ -70,7 +86,6 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     }
   }
 
-  // 🛡️ KULLANICI ENGELİ SORGULAMA
   Future<void> _checkUserAccess() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
@@ -84,91 +99,41 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     }
   }
 
-  // 🟢 TARİH SEÇİCİ (Max 30 Gün)
-  Future<void> _pickExpirationDate() async {
-    final now = DateTime.now();
-    final DateTime? picked = await showDatePicker(
-      context: context,
-      initialDate: _expirationDate,
-      firstDate: now,
-      lastDate: now.add(const Duration(days: 30)), // 🟢 Maksimum 30 gün
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
-              primary: _selectedType == ListingType.offering ? _tealColor : _mustardColor, // Tema rengi
-              onPrimary: Colors.white,
-              onSurface: const Color(0xFF264653),
-            ),
-          ),
-          child: child!,
-        );
-      },
-    );
-    if (picked != null) {
-      setState(() {
-        // Seçilen günün son saniyesine ayarla (23:59:59)
-        _expirationDate = DateTime(picked.year, picked.month, picked.day, 23, 59, 59);
-      });
-    }
-  }
-
-  String _formatDate(DateTime date) => "${date.day}.${date.month}.${date.year}";
-  
-  String _getRemainingTime() {
-    final diff = _expirationDate.difference(DateTime.now());
-    if (diff.inDays == 0) return "${diff.inHours} saat kaldı";
-    return "${diff.inDays} gün yayında kalacak";
-  }
-
-  Future<void> _pickImages() async {
-    if (_selectedImages.length >= 5) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Maksimum 5 resim ekleyebilirsiniz.")));
-      return;
-    }
-    final List<XFile> images = await _picker.pickMultiImage();
-    if (images.isNotEmpty) {
-      setState(() => _isCompressing = true);
-      for (var xFile in images) {
-        if (_selectedImages.length < 5) {
-          File? compressed = await ImageService.compressImage(File(xFile.path));
-          if (compressed != null) setState(() => _selectedImages.add(compressed));
-        }
-      }
-      setState(() => _isCompressing = false);
-    }
-  }
-
   Future<void> _determinePosition() async {
     try {
       LocationPermission permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
       Position position = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high));
-      if(mounted) {
+      if (mounted) {
         setState(() => _selectedLocation = LatLng(position.latitude, position.longitude));
         _mapController?.animateCamera(CameraUpdate.newLatLng(_selectedLocation));
       }
-    } catch (e) { debugPrint("Konum alınamadı: $e"); }
+    } catch (e) {
+      debugPrint("Konum alınamadı: $e");
+    }
   }
 
-  void _submit() async {
+  void _submit(bool isOffering) async {
     if (!_formKey.currentState!.validate()) return;
-    if (_selectedLocation.latitude == 0 && _selectedLocation.longitude == 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Lütfen haritadan geçerli bir konum seçin.")));
+    if (_selectedImages.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Lütfen en az bir resim ekleyin.")));
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _selectedType = isOffering ? ListingType.offering : ListingType.seeking;
+    });
 
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception("Oturum bulunamadı.");
 
       final String listingId = widget.existingListing?.id ?? const Uuid().v4();
-      List<String> finalUrls = widget.existingListing?.imageUrls ?? [];
+      List<String> imageUrls = widget.existingListing?.imageUrls ?? [];
 
       if (_selectedImages.isNotEmpty) {
-        finalUrls = await DatabaseService().uploadImages(_selectedImages, listingId).timeout(const Duration(seconds: 20));
+        imageUrls = await DatabaseService().uploadImages(_selectedImages, listingId);
       }
 
       final listing = ListingModel(
@@ -177,282 +142,287 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
         type: _selectedType,
         title: _titleController.text.trim(),
         description: _descController.text.trim(),
-        points: _points.toInt(), // 🟢 Double'dan Int'e çevirdik
+        points: _points.toInt(),
         latitude: _selectedLocation.latitude,
         longitude: _selectedLocation.longitude,
-        status: widget.existingListing?.status ?? ListingStatus.open,
+        status: ListingStatus.open,
         createdAt: widget.existingListing?.createdAt ?? DateTime.now(),
-        imageUrls: finalUrls,
-        acceptedApplicantId: widget.existingListing?.acceptedApplicantId,
-        ownerConfirmed: widget.existingListing?.ownerConfirmed ?? false,
-        applicantConfirmed: widget.existingListing?.applicantConfirmed ?? false,
+        imageUrls: imageUrls,
       );
 
-      // 🟢 Tarihi eklemek için Model'i Map'e çevirip manuel ekleme yapıyoruz
-      // (Eğer ListingModel'de expirationDate alanı yoksa bu yöntem hayat kurtarır)
-      Map<String, dynamic> dataToSave = listing.toMap();
-      dataToSave['expirationDate'] = _expirationDate.toIso8601String();
-
-      if (widget.existingListing == null) {
-        // Yeni kayıt (Escrow sistemi ile)
-        // createListingWithEscrow sadece ListingModel alıyorsa, tarihi sonradan update ederiz.
-        await DatabaseService().createListingWithEscrow(listing);
-        await FirebaseFirestore.instance.collection('listings').doc(listingId).update({
-          'expirationDate': _expirationDate.toIso8601String()
-        });
-      } else {
-        // Güncelleme
-        await FirebaseFirestore.instance.collection('listings').doc(listingId).update(dataToSave);
-      }
+      await FirebaseFirestore.instance.collection('listings').doc(listingId).set({
+        ...listing.toMap(),
+        'expirationDate': _expirationDate.toIso8601String(),
+      });
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("İlan başarıyla yayınlandı!"), backgroundColor: Color(0xFF2A9D8F)));
-        Future.delayed(const Duration(milliseconds: 300), () {
-          if (mounted) {
-            Navigator.pushAndRemoveUntil(
-              context,
-              MaterialPageRoute(builder: (context) => const MainNavigationScreen(initialIndex: 1)),
-              (route) => false,
-            );
-          }
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        showDialog(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text("Hata"),
-            content: Text("İşlem başarısız: $e"),
-            actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Tamam"))],
-          ),
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (context) => const MainNavigationScreen(initialIndex: 0)),
+          (route) => false,
         );
       }
+    } catch (e) {
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Hata: $e")));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isCheckingAccess) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-
-    if (!_hasAccess) {
-      return _buildAccessDeniedScreen();
-    }
-
-    final bool isOffering = _selectedType == ListingType.offering;
-    final Color activeColor = isOffering ? _tealColor : _mustardColor;
+    if (_isCheckingAccess) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (!_hasAccess) return _buildAccessDeniedScreen();
 
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: Text(widget.existingListing == null ? (isOffering ? "Destek Ol" : "Yardım İste") : "İlanı Düzenle"),
-        centerTitle: true,
+        title: const Text("İlanı Detaylandır", style: TextStyle(fontWeight: FontWeight.bold)),
+        leading: IconButton(icon: const Icon(Icons.arrow_back_ios_new_rounded), onPressed: () => Navigator.pop(context)),
+        backgroundColor: Colors.white,
+        foregroundColor: _darkBlue,
+        elevation: 0,
       ),
-      body: _isLoading 
-          ? Center(child: CircularProgressIndicator(color: activeColor)) 
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(20.0),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text("Ne yapmak istiyorsun?", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        _buildTypeCard(title: "Destek Ol", subtitle: "Vereceğim", icon: Icons.volunteer_activism, type: ListingType.offering, isSelected: isOffering, color: _tealColor),
-                        const SizedBox(width: 12),
-                        _buildTypeCard(title: "Yardım İste", subtitle: "Arıyorum", icon: Icons.handshake, type: ListingType.seeking, isSelected: !isOffering, color: _mustardColor),
-                      ],
-                    ),
-                    const SizedBox(height: 30),
-                    
-                    _buildModernTextField(controller: _titleController, label: "İlan Başlığı", hint: "Örn: Özel ders", icon: Icons.title, maxLength: 50),
-                    const SizedBox(height: 20),
-                    _buildModernTextField(controller: _descController, label: "Açıklama", hint: "Detayları yaz...", icon: Icons.description_outlined, maxLines: 4, maxLength: 300),
-                    const SizedBox(height: 30),
-                    
-                    const Text("İlan Resimleri", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 12),
-                    _buildImagePickerArea(activeColor),
-                    const SizedBox(height: 30),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SizedBox(height: 10),
+                          // 1. EN ÜSTTE FOTOĞRAF ALANI (Nöro-Tasarım)
+                          _buildTopImageArea(),
 
-                    // 🟢 YENİ: PUAN SEÇİMİ (1-100 Slider)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text("İyilik Puanı (KP)", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                        Text("${_points.toInt()} KP", style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: activeColor)),
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      isOffering ? "Bu iyilik için kaç puan kazanmak istersin?" : "Bu destek için kaç puan verirsin?",
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                    ),
-                    Slider(
-                      value: _points,
-                      min: 1, max: 100, divisions: 99,
-                      activeColor: activeColor,
-                      inactiveColor: activeColor..withValues(alpha:0.2),
-                      label: _points.toInt().toString(),
-                      onChanged: (v) => setState(() => _points = v),
-                    ),
-                    
-                    const SizedBox(height: 20),
+                          const SizedBox(height: 30),
+                          Text("İlan Bilgileri", style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: _darkBlue)),
+                          const SizedBox(height: 15),
 
-                    // 🟢 YENİ: TARİH SEÇİMİ (Max 30 Gün)
-                    const Text("Geçerlilik Süresi", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 12),
-                    InkWell(
-                      onTap: _pickExpirationDate,
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade50,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Colors.grey.shade300),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(color: activeColor..withValues(alpha:0.1), borderRadius: BorderRadius.circular(10)),
-                              child: Icon(Icons.calendar_today_rounded, color: activeColor, size: 20),
-                            ),
-                            const SizedBox(width: 16),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(_formatDate(_expirationDate), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                                Text(_getRemainingTime(), style: TextStyle(color: activeColor, fontSize: 12, fontWeight: FontWeight.w600)),
-                              ],
-                            ),
-                            const Spacer(),
-                            const Icon(Icons.edit, size: 18, color: Colors.grey),
-                          ],
-                        ),
+                          _buildModernTextField(
+                              controller: _titleController,
+                              label: "Başlık",
+                              hint: "Ürün adını girin",
+                              icon: Icons.edit_note_rounded),
+                          const SizedBox(height: 15),
+                          _buildModernTextField(
+                              controller: _descController,
+                              label: "Açıklama",
+                              hint: "Samimi bir detay yazın",
+                              icon: Icons.description_rounded,
+                              maxLines: 4),
+
+                          const SizedBox(height: 25),
+                          _buildPointsSlider(),
+
+                          const SizedBox(height: 25),
+                          const Text("Konum", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 10),
+                          _buildMapArea(),
+                          const SizedBox(height: 40),
+                        ],
                       ),
                     ),
+                  ),
+                ),
 
-                    const SizedBox(height: 30),
-                    const Text("Konum Seçimi", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 12),
-                    _buildMapArea(activeColor),
-                    const SizedBox(height: 40),
-                    
-                    SizedBox(
-                      width: double.infinity,
-                      height: 56,
-                      child: ElevatedButton(
-                        onPressed: _isLoading ? null : _submit,
-                        style: ElevatedButton.styleFrom(backgroundColor: activeColor, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-                        child: const Text("İlanı Yayınla", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                      ),
-                    ),
-                    const SizedBox(height: 30),
-                  ],
+                // 2. EN ALTTA SABİT BUTONLAR
+                _buildBottomButtons(),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildTopImageArea() {
+    return Center(
+      child: GestureDetector(
+        onTap: () {
+          // 🟢 GÜNCELLEME: Mevcut resimleri koruyarak PreListingScreen'e (Kameraya) döner
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => PreListingScreen(
+                autoStartCamera: true,
+                existingImages: List.from(_selectedImages), // Resimleri kopyalayarak gönder
+              )
+            ),
+          );
+        },
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            // Dış Gölge ve Halka
+            Container(
+              width: 160,
+              height: 160,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(color: _tealColor.withOpacity(0.15), blurRadius: 30, spreadRadius: 5),
+                ],
+              ),
+            ),
+            // Resim Kabı
+            Container(
+              width: 140,
+              height: 140,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 4),
+                image: _selectedImages.isNotEmpty
+                    ? DecorationImage(image: FileImage(_selectedImages.first), fit: BoxFit.cover)
+                    : null,
+                color: Colors.grey.shade100,
+              ),
+              child: _selectedImages.isEmpty
+                  ? Icon(Icons.add_a_photo_rounded, size: 40, color: _tealColor.withOpacity(0.5))
+                  : null,
+            ),
+            // Artı/Değiştir İkonu (Yeni resim ekleme vurgusu)
+            Positioned(
+              bottom: 5,
+              right: 5,
+              child: CircleAvatar(
+                backgroundColor: _tealColor,
+                radius: 18,
+                child: const Icon(
+                  Icons.add_rounded,
+                  color: Colors.white,
+                  size: 24,
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomButtons() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, -5))],
+      ),
+      child: SafeArea(
+        child: Row(
+          children: [
+            Expanded(
+              child: _buildActionBtn("DESTEK OL", _tealColor, () => _submit(true)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildActionBtn("YARDIM İSTE", _orangeColor, () => _submit(false)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionBtn(String label, Color color, VoidCallback onTap) {
+    return ElevatedButton(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: color,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(vertical: 18),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        elevation: 0,
+      ),
+      onPressed: onTap,
+      child: Text(label, style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1)),
+    );
+  }
+
+  Widget _buildPointsSlider() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text("İyilik Puanı (KP)", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            Text("${_points.toInt()} KP",
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: _tealColor)),
+          ],
+        ),
+        Slider(
+          value: _points,
+          min: 1,
+          max: 100,
+          divisions: 99,
+          activeColor: _tealColor,
+          inactiveColor: _tealColor.withOpacity(0.2),
+          onChanged: (v) => setState(() => _points = v),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMapArea() {
+    return Container(
+      height: 180,
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.grey.shade200)),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: GoogleMap(
+          initialCameraPosition: CameraPosition(target: _selectedLocation, zoom: 14),
+          onMapCreated: (c) => _mapController = c,
+          onTap: (latLng) => setState(() => _selectedLocation = latLng),
+          markers: {Marker(markerId: const MarkerId("selected"), position: _selectedLocation)},
+          gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+            Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer())
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModernTextField(
+      {required TextEditingController controller,
+      required String label,
+      required String hint,
+      required IconData icon,
+      int maxLines = 1}) {
+    return TextFormField(
+      controller: controller,
+      maxLines: maxLines,
+      validator: (v) => v!.isEmpty ? "Lütfen bu alanı doldurun" : null,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        prefixIcon: Icon(icon),
+        filled: true,
+        fillColor: Colors.grey.shade50,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+      ),
     );
   }
 
   Widget _buildAccessDeniedScreen() {
     return Scaffold(
-      body: Padding(
-        padding: const EdgeInsets.all(40.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.gavel_rounded, size: 100, color: Color(0xFFE76F51)),
-            const SizedBox(height: 24),
-            const Text("Erişim Kısıtlandı", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF264653))),
-            const SizedBox(height: 16),
-            const Text("İlanlarınız topluluk tarafından 'Dürüst Değil' olarak işaretlendiği için ilan verme yetkiniz askıya alınmıştır.", textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: Colors.grey, height: 1.5)),
-            const SizedBox(height: 32),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () => Navigator.pop(context),
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF264653), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                child: const Text("Geri Dön", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMapArea(Color activeColor) {
-    return Container(
-      height: 250,
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.grey.shade200)),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: Stack(
-          children: [
-            GoogleMap(
-              initialCameraPosition: CameraPosition(target: _selectedLocation, zoom: 14),
-              onMapCreated: (c) => _mapController = c,
-              onTap: (latLng) => setState(() => _selectedLocation = latLng),
-              markers: { Marker(markerId: const MarkerId("selected"), position: _selectedLocation) },
-              gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{ Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()) },
-            ),
-            Positioned(bottom: 10, left: 10, child: FloatingActionButton.small(backgroundColor: Colors.white, onPressed: _determinePosition, child: const Icon(Icons.my_location, color: Colors.black87))),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildImagePickerArea(Color activeColor) {
-    return SizedBox(
-      height: 100,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          GestureDetector(
-            onTap: _isCompressing ? null : _pickImages,
-            child: Container(
-              width: 100,
-              decoration: BoxDecoration(color: Colors.grey.shade50, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.grey.shade200)),
-              child: _isCompressing ? const Center(child: CircularProgressIndicator(strokeWidth: 2)) : Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.add_a_photo, color: activeColor), Text("${_selectedImages.length}/5", style: const TextStyle(fontSize: 12, color: Colors.grey))]),
-            ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(40.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.gavel_rounded, size: 80, color: Colors.red),
+              const SizedBox(height: 20),
+              const Text("Erişim Kısıtlandı", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 10),
+              const Text("İlan verme yetkiniz askıya alınmıştır.", textAlign: TextAlign.center),
+              const SizedBox(height: 30),
+              ElevatedButton(onPressed: () => Navigator.pop(context), child: const Text("Geri Dön")),
+            ],
           ),
-          ..._selectedImages.asMap().entries.map((entry) => Container(
-                width: 100, margin: const EdgeInsets.only(left: 10),
-                decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), image: DecorationImage(image: FileImage(entry.value), fit: BoxFit.cover)),
-              )),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTypeCard({required String title, required String subtitle, required IconData icon, required ListingType type, required bool isSelected, required Color color}) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _selectedType = type),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300), padding: const EdgeInsets.symmetric(vertical: 20),
-          decoration: BoxDecoration(color: isSelected ? color : Colors.grey.shade50, borderRadius: BorderRadius.circular(16), border: Border.all(color: isSelected ? color : Colors.grey.shade200, width: 2)),
-          child: Column(children: [Icon(icon, color: isSelected ? Colors.white : Colors.grey, size: 32), const SizedBox(height: 8), Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: isSelected ? Colors.white : Colors.black87)), Text(subtitle, style: TextStyle(fontSize: 12, color: isSelected ? Colors.white70 : Colors.grey))]),
         ),
       ),
-    );
-  }
-
-  Widget _buildModernTextField({required TextEditingController controller, required String label, required String hint, required IconData icon, int maxLines = 1, int? maxLength}) {
-    return TextFormField(
-      controller: controller, maxLines: maxLines, maxLength: maxLength,
-      validator: (v) => v!.isEmpty ? "Boş bırakılamaz" : null,
-      decoration: InputDecoration(labelText: label, hintText: hint, prefixIcon: Icon(icon), filled: true, fillColor: Colors.grey.shade50, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
     );
   }
 }

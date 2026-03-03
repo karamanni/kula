@@ -1,9 +1,8 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import '../services/database_service.dart';
 import '../models/listing_model.dart';
-import 'listing_detail_screen.dart';
+import '../views/listing_detail_screen.dart';
 
 class ExploreScreen extends StatefulWidget {
   const ExploreScreen({super.key});
@@ -20,10 +19,8 @@ class _ExploreScreenState extends State<ExploreScreen> with TickerProviderStateM
   double _radiusInKm = 50.0;
   
   Position? _userPosition;
-  bool _isVotingLocal = false;
 
   final Color _tealColor = const Color(0xFF2A9D8F);
-  final Color _mustardColor = const Color(0xFFE9C46A);
 
   @override
   void initState() {
@@ -49,21 +46,25 @@ class _ExploreScreenState extends State<ExploreScreen> with TickerProviderStateM
     return 20000.0; 
   }
 
-  // 🟢 KULLANILMAYAN FONKSİYON 1 (ARTIK KULLANILIYOR)
-  Color _getListingCardColor(ListingModel l) {
-    int neg = l.negativeVotes;
-    int pos = l.toMap()['positiveVotes'] ?? 0;
-    double netScore = neg - (pos / 3);
-    if (netScore >= 2) return const Color(0xFFFFF5F2); // Riskli (Kırmızımsı)
-    if (netScore >= 1) return const Color(0xFFFFFBEB); // Şüpheli (Sarımsı)
-    return Colors.white; // Normal
-  }
-
+  // --- Helper Methods Inlined from ModernListingCard ---
   String _getTimeAgo(DateTime dateTime) {
     final Duration diff = DateTime.now().difference(dateTime);
     if (diff.inMinutes < 60) return "${diff.inMinutes} dk önce";
     if (diff.inHours < 24) return "${diff.inHours} saat önce";
     return "${diff.inDays} gün önce";
+  }
+
+  String _getDistanceInfo(ListingModel listing) {
+    if (_userPosition == null || listing.latitude == 0) return "Konum yok";
+    double dist = Geolocator.distanceBetween(
+      _userPosition!.latitude, 
+      _userPosition!.longitude, 
+      listing.latitude, 
+      listing.longitude
+    ) / 1000;
+    
+    String action = listing.type == ListingType.offering ? "destek oluyor" : "yardım arıyor";
+    return "${dist.toStringAsFixed(1)}km uzaktan bir komşun $action";
   }
 
   @override
@@ -175,93 +176,152 @@ class _ExploreScreenState extends State<ExploreScreen> with TickerProviderStateM
         return ListView.builder(
           padding: const EdgeInsets.all(16),
           itemCount: filteredList.length,
-          itemBuilder: (context, index) => _modernListingCard(filteredList[index]),
+          itemBuilder: (context, index) {
+            return _buildModernListingCard(filteredList[index]);
+          },
         );
       },
     );
   }
 
-  Widget _modernListingCard(ListingModel l) {
-    final bool isOffering = l.type == ListingType.offering;
-    final Color themeColor = isOffering ? _tealColor : _mustardColor;
-    
-    // 🟢 DÜZELTME 1: _getListingCardColor BURADA KULLANILDI
-    final Color cardBgColor = _getListingCardColor(l);
-    
-    double? dist;
-    if (_userPosition != null && l.latitude != 0.0) {
-      dist = Geolocator.distanceBetween(_userPosition!.latitude, _userPosition!.longitude, l.latitude, l.longitude) / 1000;
-    }
+  // 🟢 INLINED MODERN CARD DESIGN FOR EXPLORE SCREEN
+  Widget _buildModernListingCard(ListingModel listing) {
+    final bool isOffering = listing.type == ListingType.offering;
+    final Color themeColor = isOffering ? const Color(0xFF2A9D8F) : const Color(0xFFE9C46A);
 
     return GestureDetector(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ListingDetailScreen(listing: l))),
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ListingDetailScreen(listing: listing))),
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
         decoration: BoxDecoration(
-          color: cardBgColor, // 🟢 Renk atandı
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha:0.04), blurRadius: 15, offset: const Offset(0, 5))],
-          border: Border.all(color: Colors.grey.shade100),
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha:0.05), blurRadius: 10, offset: const Offset(0, 4))],
+          border: Border.all(color: Colors.grey.shade200),
         ),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           children: [
-            Container(
-              height: 4,
-              decoration: BoxDecoration(
-                color: themeColor,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-              ),
-            ),
+            // TOP SECTION: IMAGE & CONTENT
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(12),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 80, height: 80,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade50, 
-                      borderRadius: BorderRadius.circular(16),
-                      
-                    ),
-                    child: l.imageUrls.isNotEmpty ? AspectRatio(aspectRatio: 1, child: Image.network(l.imageUrls.first, fit: BoxFit.cover, errorBuilder: (c,e,s) => Container(color: Colors.grey[200], child: const Icon(Icons.broken_image, color: Colors.grey)))) : Icon(isOffering ? Icons.volunteer_activism : Icons.handshake, color: themeColor.withValues(alpha:0.3), size: 30),
+                  // 1. IMAGE & BADGE
+                  Stack(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 100, height: 100,
+                          color: Colors.grey.shade100,
+                          child: listing.imageUrls.isNotEmpty 
+                            ? Image.network(
+                                listing.imageUrls.first, 
+                                fit: BoxFit.cover,
+                                errorBuilder: (c,e,s) => Icon(isOffering ? Icons.volunteer_activism : Icons.handshake, color: themeColor.withValues(alpha:0.5), size: 40)
+                              )
+                            : Icon(isOffering ? Icons.volunteer_activism : Icons.handshake, color: themeColor.withValues(alpha:0.5), size: 40),
+                        ),
+                      ),
+                      Positioned(
+                        top: 0, left: 0,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: themeColor,
+                            borderRadius: const BorderRadius.only(topLeft: Radius.circular(12), bottomRight: Radius.circular(8)),
+                          ),
+                          child: Text(
+                            isOffering ? "TEKLİF" : "TALEP",
+                            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 12),
+                  
+                  // 2. CONTENT
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(color: themeColor.withValues(alpha:0.1), borderRadius: BorderRadius.circular(6)),
-                              child: Text(isOffering ? "TEKLİF" : "TALEP", style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: themeColor)),
-                            ),
-                            const SizedBox(width: 8),
-                            Text("${l.points} KP", style: const TextStyle(fontWeight: FontWeight.w900, color: Colors.orange, fontSize: 13)),
-                            const Spacer(),
-                            // 🟢 DÜZELTME 2: _buildInteractiveVotePanel BURAYA EKLENDİ
-                            _buildInteractiveVotePanel(l),
-                          ],
+                        Text(
+                          listing.title, 
+                          maxLines: 1, 
+                          overflow: TextOverflow.ellipsis, 
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF264653))
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          listing.description, 
+                          maxLines: 2, 
+                          overflow: TextOverflow.ellipsis, 
+                          style: TextStyle(color: Colors.grey.shade600, fontSize: 13, height: 1.3)
                         ),
                         const SizedBox(height: 8),
-                        Text(l.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF264653))),
-                        const SizedBox(height: 4),
-                        Text(l.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.grey.shade600, fontSize: 12, height: 1.4)),
-                        const SizedBox(height: 10),
                         Row(
                           children: [
-                            Icon(Icons.location_on_outlined, size: 12, color: Colors.grey.shade400),
+                            Icon(Icons.history, size: 12, color: Colors.grey.shade400),
                             const SizedBox(width: 4),
-                            Text(dist != null ? "${dist.toStringAsFixed(1)} km" : "Konum yok", style: TextStyle(color: Colors.grey.shade500, fontSize: 11)),
-                            const Spacer(),
-                            Text(_getTimeAgo(l.createdAt), style: TextStyle(color: Colors.grey.shade400, fontSize: 11)),
+                            Expanded(
+                              child: Text(
+                                "${_getTimeAgo(listing.createdAt)} • ${_getDistanceInfo(listing)}",
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11, color: Colors.grey.shade500, fontWeight: FontWeight.w500),
+                              ),
+                            ),
                           ],
                         ),
                       ],
                     ),
                   ),
+                ],
+              ),
+            ),
+
+            // FOOTER STRIP
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(color: Colors.grey.shade50, border: Border(top: BorderSide(color: Colors.grey.shade100))),
+              child: Row(
+                children: [
+                  // OWNER PROFILE
+                  FutureBuilder(
+                    future: DatabaseService().getUser(listing.ownerId),
+                    builder: (context, snapshot) {
+                      final user = snapshot.data;
+                      return Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 12,
+                            backgroundColor: Colors.grey.shade300,
+                            backgroundImage: user?.profileImageUrl != null ? NetworkImage(user!.profileImageUrl!) : null,
+                            child: user?.profileImageUrl == null ? const Icon(Icons.person, size: 16, color: Colors.white) : null,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            user?.displayName?.split(' ')[0] ?? "Kullanıcı",
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF264653)),
+                          ),
+                        ],
+                      );
+                    }
+                  ),
+                  
+                  const Spacer(),
+
+                  // POINTS & VOTING
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(color: Colors.orange.withValues(alpha:0.1), borderRadius: BorderRadius.circular(8)),
+                    child: Text("${listing.points} KP", style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.orange)),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildMiniVotePanel(listing),
                 ],
               ),
             ),
@@ -271,84 +331,23 @@ class _ExploreScreenState extends State<ExploreScreen> with TickerProviderStateM
     );
   }
 
-  // 🟢 KULLANILMAYAN FONKSİYON 2 (ARTIK KULLANILIYOR)
-  Widget _buildInteractiveVotePanel(ListingModel l) {
-    final currentUser = FirebaseAuth.instance.currentUser;
-    int pos = l.toMap()['positiveVotes'] ?? 0;
-    int neg = l.negativeVotes;
-    bool alreadyVoted = l.votersWhoReported.contains(currentUser?.uid);
-
-    if (currentUser == null || currentUser.uid == l.ownerId) {
-      return Text("👍 $pos  👎 $neg", style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.grey));
-    }
-
-    // Küçük, şık bir oylama paneli
+  Widget _buildMiniVotePanel(ListingModel listing) {
+    int pos = listing.toMap()['positiveVotes'] ?? 0;
+    int neg = listing.negativeVotes;
+    
     return Container(
-      height: 24,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _voteIcon(Icons.thumb_up_alt_rounded, pos, Colors.green, !alreadyVoted, () => _handleVote(l, true)),
-          Container(width: 1, height: 12, color: Colors.grey.shade300, margin: const EdgeInsets.symmetric(horizontal: 6)),
-          _voteIcon(Icons.report_gmailerrorred_rounded, neg, Colors.red, !alreadyVoted, () => _handleVote(l, false)),
-        ],
-      ),
-    );
-  }
-
-  Widget _voteIcon(IconData icon, int count, Color color, bool active, VoidCallback onTap) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: active ? onTap : null,
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.grey.shade200)),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       child: Row(
         children: [
-          Icon(icon, size: 14, color: active ? color.withValues(alpha:0.7) : Colors.grey.shade300),
+          const Icon(Icons.thumb_up_alt_rounded, size: 14, color: Colors.green),
           const SizedBox(width: 2),
-          Text(count.toString(), style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: active ? Colors.black87 : Colors.grey.shade400)),
+          Text("$pos", style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.black87)),
+          const SizedBox(width: 6),
+          const Icon(Icons.thumb_down_alt_rounded, size: 14, color: Colors.redAccent),
+          const SizedBox(width: 2),
+          Text("$neg", style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.black87)),
         ],
-      ),
-    );
-  }
-
-  Future<void> _handleVote(ListingModel l, bool isPos) async {
-    if (_isVotingLocal) return;
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
-
-    if (!isPos) {
-      _showReportOptions(l, uid);
-    } else {
-      setState(() => _isVotingLocal = true);
-      await DatabaseService().submitTrustVote(listing: l, voterId: uid, isPositive: true);
-      if (mounted) setState(() => _isVotingLocal = false);
-    }
-  }
-
-  void _showReportOptions(ListingModel l, String uid) {
-    final reasons = ["Sahte İlan", "Yanıltıcı Konum", "Yanıltıcı Puan", "İçerik Uygunsuz"];
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: reasons.map((r) => ListTile(
-            title: Text(r),
-            onTap: () async {
-              Navigator.pop(ctx);
-              setState(() => _isVotingLocal = true);
-              await DatabaseService().submitTrustVote(listing: l, voterId: uid, isPositive: false, reason: r);
-              if (mounted) setState(() => _isVotingLocal = false);
-            },
-          )).toList(),
-        ),
       ),
     );
   }
@@ -406,6 +405,3 @@ class _ExploreScreenState extends State<ExploreScreen> with TickerProviderStateM
     );
   }
 }
-
-
-

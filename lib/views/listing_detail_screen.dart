@@ -127,7 +127,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     } else if (netScore >= 2) {
       return {
         'color': Colors.orange.shade50,
-        'label': "🚫 RİSKLİ İLAN",
+        'label': "⚠️ RİSKLİ İLAN",
         'icon': Icons.warning_amber_rounded,
         'borderColor': Colors.orange.shade200,
         'textColor': Colors.orange.shade900
@@ -135,7 +135,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     } else if (netScore >= 1) {
       return {
         'color': Colors.yellow.shade50,
-        'label': "🧐 ŞÜPHELİ OLABİLİR",
+        'label': "⚠️ ŞÜPHELİ OLABİLİR",
         'icon': Icons.help_outline_rounded,
         'borderColor': Colors.yellow.shade300,
         'textColor': Colors.brown.shade700
@@ -170,6 +170,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
     final bool isOwner = user?.uid == current.ownerId;
+    final bool isAdmin = user?.email == "karamanni@gmail.com";
     final trustStyle = _calculateTrustStyle();
     final Color themeColor = current.type == ListingType.offering
         ? const Color(0xFF2A9D8F)
@@ -191,7 +192,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                 elevation: _isScrolled ? 4 : 0,
                 leading: _buildGlassBackButton(),
                 actions: [
-                  if (isOwner && current.status != ListingStatus.completed) ...[
+                  if ((isOwner || isAdmin) && current.status != ListingStatus.completed) ...[
                     _buildGlassActionBtn(Icons.edit, () => _showEditDialog()),
                     _buildGlassActionBtn(
                         current.status == ListingStatus.passive
@@ -213,7 +214,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                               onPageChanged: (index) =>
                                   setState(() => _currentImageIndex = index),
                               itemCount: current.imageUrls.length,
-                              itemBuilder: (context, index) => Image.network(current.imageUrls[index], fit: BoxFit.cover, errorBuilder: (c,e,s) => Container(color: Colors.grey[200], child: const Icon(Icons.broken_image, size: 50, color: Colors.grey))),
+                              itemBuilder: (context, index) => Image.network(
+                                  current.imageUrls[index],
+                                  fit: BoxFit.cover),
                             )
                           : _buildPlaceholder(themeColor),
                       const DecoratedBox(
@@ -244,11 +247,12 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                                 color: Colors.black.withValues(alpha:0.5),
                                 borderRadius: BorderRadius.circular(30)),
                             child: Text(
-                                "${_currentImageIndex + 1}/${current.imageUrls.length}",
-                                style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold)),
+                              "${_currentImageIndex + 1}/${current.imageUrls.length}",
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold),
+                            ),
                           ),
                         ),
                     ],
@@ -269,12 +273,41 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Üst Bilgi Barı
+                        // Üst Bilgi Barı (Status Bar)
                         _buildTopStatusBar(),
                         const SizedBox(height: 16),
 
+                        // Güven Rozeti
                         if (trustStyle['label'].isNotEmpty)
                           _buildTrustAlertBadge(trustStyle),
+
+                        // --- YER DEĞİŞİKLİĞİ BURADA YAPILDI ---
+                        // Chip (Etiket) artık burada
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 20),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                              color: _getStatusColor(current.status).withValues(alpha:0.1),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                  color: _getStatusColor(current.status).withValues(alpha:0.3))),
+                          child: Row(
+                            children: [
+                              Icon(_getStatusIcon(current.status),
+                                  color: _getStatusColor(current.status)),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(_getStatusDescription(current.status),
+                                    style: TextStyle(
+                                        color: _getStatusColor(current.status),
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        // -------------------------------------
 
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -330,12 +363,6 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                                     color: Colors.grey.shade500,
                                     fontSize: 13,
                                     fontWeight: FontWeight.w500)),
-                            const Spacer(),
-                            Text(_getStatusDescription(current.status),
-                                style: TextStyle(
-                                    color: _getStatusColor(current.status),
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold)),
                           ],
                         ),
 
@@ -446,25 +473,11 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
           child: IconButton(
               icon: Icon(icon, size: 22), color: color, onPressed: onTap));
 
+  // Bu widget artık kullanılmıyor olabilir, yukarı taşıdık ama eski yerini boş bırakmak için silebiliriz veya boş döndürebiliriz.
+  // Ancak yukarıda manuel eklediğimiz için bu fonksiyonu kaldırabiliriz ya da sadece logic için tutabiliriz.
   Widget _buildTopStatusBar() {
-    if (current.status == ListingStatus.open) return const SizedBox();
-    return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
-        decoration: BoxDecoration(
-            color: _getStatusColor(current.status).withValues(alpha:0.1),
-            borderRadius: BorderRadius.circular(12)),
-        child: Row(children: [
-          Icon(_getStatusIcon(current.status),
-              color: _getStatusColor(current.status)),
-          const SizedBox(width: 12),
-          Expanded(
-              child: Text(_getStatusDescription(current.status),
-                  style: TextStyle(
-                      color: _getStatusColor(current.status),
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13)))
-        ]));
+    // Yukarıda manuel olarak eklediğimiz için burada boş döndürüyoruz ki çift görünmesin.
+    return const SizedBox(); 
   }
 
   Widget _buildStatusBanner(String text, IconData icon, Color color) =>
@@ -926,11 +939,10 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                   TextStyle(color: Colors.white, fontWeight: FontWeight.bold)));
     }
     if (status == 'approved') {
-      // 🛠️ DÜZELTME BURADA YAPILDI 🛠️
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
-        mainAxisAlignment: MainAxisAlignment.center, // Dikeyde ortala
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
             applicantDone ? "Hazır ✅" : "Bekleniyor ⏳",
@@ -939,7 +951,6 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                 color: applicantDone ? Colors.green : Colors.orange,
                 fontWeight: FontWeight.bold),
           ),
-          // Dikey boşluk azaltıldı: SizedBox(height: 4) yerine SizedBox(height: 2)
           const SizedBox(height: 2),
           if (!ownerDone)
             Row(

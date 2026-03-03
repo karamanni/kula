@@ -14,13 +14,12 @@ class EditProfileScreen extends StatefulWidget {
 class _EditProfileScreenState extends State<EditProfileScreen> {
   final _formKey = GlobalKey<FormState>();
   
-  // Kontrolcüler
   late TextEditingController _nameController;
   late TextEditingController _phoneController;
   late TextEditingController _ageController;
   late TextEditingController _educationController;
-  late TextEditingController _skillsController; // Yeni
-  late TextEditingController _addressController; // Yeni
+  late TextEditingController _skillsController; 
+  late TextEditingController _addressController; 
   
   String? _selectedGender;
   final List<String> _genders = ["Erkek", "Kadın", "Belirtmek İstemiyorum"];
@@ -30,18 +29,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.initState();
     final user = context.read<AuthProvider>().userModel;
     
-    // Mevcut verileri form alanlarına doldur
     _nameController = TextEditingController(text: user?.displayName ?? "");
     _phoneController = TextEditingController(text: user?.phoneNumber ?? "");
     _ageController = TextEditingController(text: user?.age ?? "");
     _educationController = TextEditingController(text: user?.education ?? "");
     _addressController = TextEditingController(text: user?.address ?? "");
-    
-    // Becerileri virgülle ayrılmış metne dönüştür
     _skillsController = TextEditingController(
       text: user?.skills != null ? user!.skills.join(", ") : ""
     );
-    
     _selectedGender = user?.gender;
   }
 
@@ -78,11 +73,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ),
             const SizedBox(height: 24),
 
-            // --- TEMEL BİLGİLER ---
             _buildFieldTitle("Ad Soyad"),
             TextFormField(
               controller: _nameController,
-              decoration: _inputDecoration("İsim giriniz", Icons.person_outline),
+              maxLength: 15, // 🚀 SINIRLAMA BURADA
+              decoration: _inputDecoration("İsim giriniz", Icons.person_outline).copyWith(
+                counterText: "", // Sayacı gizlemek için
+              ),
               validator: (v) => v!.isEmpty ? "Lütfen isim girin" : null,
             ),
             const SizedBox(height: 20),
@@ -95,10 +92,38 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ),
             const SizedBox(height: 20),
 
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_buildFieldTitle("Yaş"), TextFormField(controller: _ageController, decoration: _inputDecoration("Yaş", Icons.cake_outlined), keyboardType: TextInputType.number),]), const SizedBox(height: 20), Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_buildFieldTitle("Cinsiyet"), DropdownButtonFormField<String>(initialValue: _selectedGender, decoration: _inputDecoration("Seç", Icons.wc_outlined), items: _genders.map((g) => DropdownMenuItem(value: g, child: Text(g, style: const TextStyle(fontSize: 14)))).toList(), onChanged: (val) => setState(() => _selectedGender = val),),]),
+            // --- YAŞ VE CİNSİYET (ALT ALTA GÜVENLİ TASARIM) ---
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildFieldTitle("Yaş"),
+                TextFormField(
+                  controller: _ageController,
+                  decoration: _inputDecoration("Yaş", Icons.cake_outlined),
+                  keyboardType: TextInputType.number,
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildFieldTitle("Cinsiyet"),
+                DropdownButtonFormField<String>(
+                  isExpanded: true, // Taşmayı önler
+                  initialValue: _selectedGender,
+                  decoration: _inputDecoration("Seç", Icons.wc_outlined),
+                  items: _genders.map((g) => DropdownMenuItem(
+                    value: g, 
+                    child: Text(g, style: const TextStyle(fontSize: 14), overflow: TextOverflow.ellipsis)
+                  )).toList(),
+                  onChanged: (val) => setState(() => _selectedGender = val),
+                ),
+              ],
+            ),
             const SizedBox(height: 20),
 
-            // --- EĞİTİM VE BECERİ ---
             _buildFieldTitle("Eğitim Durumu"),
             TextFormField(
               controller: _educationController,
@@ -114,7 +139,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ),
             const SizedBox(height: 20),
 
-            // --- ADRES ---
             _buildFieldTitle("Adres"),
             TextFormField(
               controller: _addressController,
@@ -123,7 +147,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ),
             const SizedBox(height: 40),
 
-            // KAYDET BUTONU
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF2A9D8F),
@@ -142,14 +165,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 
-  // Kayıt Fonksiyonu
   Future<void> _saveAllData() async {
     if (_formKey.currentState!.validate()) {
       final auth = context.read<AuthProvider>();
       final user = auth.userModel;
       
       if (user != null) {
-        // Becerileri string listesine çevir
         List<String> skillsList = _skillsController.text
             .split(',')
             .map((e) => e.trim())
@@ -165,10 +186,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           age: _ageController.text.trim(),
           gender: _selectedGender,
           education: _educationController.text.trim(),
-          address: _addressController.text.trim(), // Adres eklendi
-          skills: skillsList, // Beceriler eklendi
+          address: _addressController.text.trim(), 
+          skills: skillsList, 
           
-          // Sabit kalması gereken diğer veriler
           profileImageUrl: user.profileImageUrl,
           totalPoints: user.totalPoints,
           rating: user.rating,
@@ -185,17 +205,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           isProfileComplete: true,
         );
 
-        // Veritabanına kaydet
         await DatabaseService().saveUser(updatedUser);
 
         if (!mounted) return;
-
-        // Provider'ı yenile
         await auth.reloadUser();
 
-        // Navigasyon kontrolü
-        if (!context.mounted) return;
-
+        if (!mounted) return;
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

@@ -24,12 +24,14 @@ dependencies:
   geolocator: ^14.0.2
   cupertino_icons: ^1.0.6
   carousel_slider_plus: ^7.1.1
-  image_picker: ^1.0.7
+  image_picker: ^1.1.0
   flutter_image_compress: ^2.1.0
   path_provider: ^2.1.2 # Geçici dosya yolu için gerekli
   path: ^1.9.1
   url_launcher: ^6.3.2
   share_plus: ^12.0.1
+  google_generative_ai: ^0.4.0 # Gemini için
+  http: ^1.6.0
   
 dev_dependencies:
   flutter_test:

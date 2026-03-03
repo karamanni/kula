@@ -8,22 +8,19 @@ class ResponsiveWrapper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Web değilse direkt çocuğu döndür (Mobil App)
     if (!kIsWeb) {
       return child ?? const SizedBox.shrink();
     }
-
-    // Web ise ortalanmış mobil çerçeve göster
     return Scaffold(
       backgroundColor: Colors.grey[200],
       body: Center(
         child: Container(
-          constraints: const BoxConstraints(maxWidth: 480), // Mobil Genişliği
+          constraints: const BoxConstraints(maxWidth: 480),
           decoration: BoxDecoration(
             color: Colors.white,
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.1),
+                color: Colors.black.withValues(alpha:0.1),
                 blurRadius: 20,
                 offset: const Offset(0, 10),
               ),
